@@ -19,6 +19,7 @@ from .sim_crypto import classify_crypto
 from .sim_lep import classify_lep, encrypted_envelope, find_harness
 from .sim_replay import classify_replay
 from .sim_storage import classify_storage
+from .sim_transport import classify_transport
 from .ui import UI
 
 
@@ -53,6 +54,30 @@ class CoreTest(unittest.TestCase):
     def test_torn_write_keeps_last_committed_image(self):
         self.assertEqual(classify_storage("torn-commit").expected, "OK")
         self.assertTrue(classify_storage("torn-commit").detail_host_model)
+
+    def test_reentrant_send_is_e_busy(self):
+        self.assertEqual(classify_transport("reentrant-send").expected, "EBUSY")
+
+    def test_transport_expectations_cover_all_cases(self):
+        expected = {name: classify_transport(name).expected for name in (
+            "raw-deframe", "cobs-deframe", "latch-stream-deframe", "truncated-frame",
+            "oversized-length", "lsak-valid", "lsak-tampered", "duplicate-fragment",
+            "conflicting-fragment", "reentrant-send",
+        )}
+        self.assertEqual(expected, {
+            "raw-deframe": "ECORRUPT",
+            "cobs-deframe": "ECORRUPT",
+            "latch-stream-deframe": "OK",
+            "truncated-frame": "ECORRUPT",
+            "oversized-length": "ENOSPACE",
+            "lsak-valid": "OK",
+            "lsak-tampered": "ECORRUPT",
+            "duplicate-fragment": "OK",
+            "conflicting-fragment": "ECORRUPT",
+            "reentrant-send": "EBUSY",
+        })
+        for name in expected:
+            self.assertTrue(classify_transport(name).detail_host_model)
 
     def test_crypto_expectations_cover_all_cases(self):
         expected = {name: classify_crypto(name).expected for name in (
@@ -140,6 +165,21 @@ class CoreTest(unittest.TestCase):
         r = self._run_harness_mode("storage-kat", b"powerfail-seal-cfsr")
         self.assertEqual(r.rc, 0, r.stderr)
         self.assertIn("RESULT OK", r.stdout)
+
+    def test_harness_transport_kat_reentrant_send_is_ebusy(self):
+        r = self._run_harness_mode("transport-kat", b"reentrant-send")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT EBUSY", r.stdout)
+
+    def test_harness_transport_kat_duplicate_fragment_is_ok(self):
+        r = self._run_harness_mode("transport-kat", b"duplicate-fragment")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT OK", r.stdout)
+
+    def test_harness_transport_kat_conflicting_fragment_is_ecorrupt(self):
+        r = self._run_harness_mode("transport-kat", b"conflicting-fragment")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT ECORRUPT", r.stdout)
 
     def test_harness_rejects_null_workspace_on_encrypted_envelope(self):
         path = find_harness(os.environ.get("LATCH_REDTEAM_HARNESS"))

@@ -7,7 +7,7 @@
 // inputs and prints exactly one `RESULT <TOKEN>` line on stdout.
 //
 // Usage: redteam-harness
-//   <lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport> <input-file>
+//   <lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|transport-kat> <input-file>
 //
 // Input formats (all capped at LS_MAX_EVENT_SIZE bytes):
 //   lep       binary LEP envelope (validation + secure TLV visits)
@@ -26,6 +26,9 @@
 //             TEST-ONLY material so no keys or captured bytes cross into Python
 //   transport a complete LS stream frame or a 12-byte LSAK message; both
 //             parsers are always invoked and either success is reported
+//   transport-kat ASCII case name; the harness builds each envelope and
+//             fragment in C before calling the reassembly and re-entrant
+//             stream-send entry points
 //
 // Heap-free, bounded, deterministic.
 
@@ -1014,18 +1017,153 @@ static ls_result_t run_transport(const uint8_t *data, size_t length) {
     return frame_result;
 }
 
+/* Additive KAT path for fragment reassembly and re-entrant sending. Python
+ * sends only an ASCII case name; every fragment and envelope stays in this
+ * translation unit. Each case returns the exact real C API token. */
+static uint8_t transport_kat_envelope[LS_MAX_EVENT_SIZE];
+static uint8_t transport_kat_reassembly[LS_MAX_EVENT_SIZE];
+static uint8_t transport_kat_received[16u];
+static ls_stream_transport_t transport_kat_stream;
+static const uint8_t *transport_kat_send_data;
+static size_t transport_kat_send_length;
+static ls_result_t transport_kat_reentrant_result;
+static bool transport_kat_reentered;
+
+static ls_result_t transport_kat_encode(size_t *length) {
+    ls_event_t event = {0};
+    event.type = LS_EVENT_ERROR;
+    event.priority = LS_PRIORITY_ERROR;
+    event.timestamp_ms = 1u;
+    event.domain = "redteam";
+    event.code = 9;
+    event.severity = LS_SEVERITY_ERROR;
+    event.message = "transport-kat";
+    event.capture_level = LS_CAPTURE_METADATA;
+    return ls_envelope_encode(&event, transport_kat_envelope, sizeof transport_kat_envelope,
+                              9u, length);
+}
+
+/* A duplicate fragment with identical bytes is absorbed idempotently, while a
+ * duplicate with different bytes is rejected and resets the reassembly. */
+static ls_result_t transport_kat_fragments(bool conflict) {
+    uint8_t payload[8u];
+    for (size_t index = 0u; index < sizeof payload; ++index) {
+        payload[index] = (uint8_t)(0x10u + index);
+    }
+    ls_transport_reassembly_t reassembly;
+    ls_transport_reassembly_init(&reassembly, transport_kat_reassembly,
+                                 sizeof transport_kat_reassembly, transport_kat_received,
+                                 sizeof transport_kat_received);
+    ls_transport_fragment_t fragment = {0};
+    fragment.event_id = 7u;
+    fragment.envelope_crc = ls_crc32(payload, sizeof payload);
+    fragment.total_length = (uint32_t)sizeof payload;
+    fragment.fragment_capacity = 4u;
+    fragment.fragment_crc = ls_crc32(payload, 4u);
+    fragment.fragment_index = 0u;
+    fragment.fragment_count = 2u;
+    fragment.offset = 0u;
+    fragment.data = payload;
+    fragment.length = 4u;
+
+    size_t envelope_length = 1u;
+    ls_result_t result = ls_transport_reassembly_push(&reassembly, &fragment, &envelope_length);
+    if (result != LS_OK || envelope_length != 0u) {
+        return result != LS_OK ? result : LS_ECORRUPT;
+    }
+    uint8_t second[4u];
+    memcpy(second, payload, sizeof second);
+    if (conflict) {
+        second[0u] ^= 1u;
+    }
+    fragment.data = second;
+    result = ls_transport_reassembly_push(&reassembly, &fragment, &envelope_length);
+    if (conflict) {
+        return result;
+    }
+    if (result != LS_OK) {
+        return result;
+    }
+    return envelope_length == 0u ? LS_OK : LS_ECORRUPT;
+}
+
+/* The write callback re-enters send() while the outer send still owns the
+ * stream. acquire_stream() must return LS_EBUSY without taking ownership. */
+static ls_result_t transport_kat_write(void *context, const uint8_t *data, size_t length) {
+    (void)data;
+    (void)length;
+    ls_stream_transport_t *stream = (ls_stream_transport_t *)context;
+    if (!transport_kat_reentered) {
+        transport_kat_reentered = true;
+        transport_kat_reentrant_result = ls_stream_transport_send(
+            stream, transport_kat_send_data, transport_kat_send_length);
+    }
+    return LS_OK;
+}
+
+static ls_result_t transport_kat_reentrant_send(void) {
+    size_t length = 0u;
+    ls_result_t result = transport_kat_encode(&length);
+    if (result != LS_OK) {
+        return result;
+    }
+    memset(&transport_kat_stream, 0, sizeof transport_kat_stream);
+    result = ls_stream_transport_init(&transport_kat_stream);
+    if (result != LS_OK) {
+        return result;
+    }
+    transport_kat_stream.context = &transport_kat_stream;
+    transport_kat_stream.write = transport_kat_write;
+    transport_kat_stream.wait_ack = NULL;
+    transport_kat_stream.maximum_envelope = 0u;
+    transport_kat_send_data = transport_kat_envelope;
+    transport_kat_send_length = length;
+    transport_kat_reentered = false;
+    transport_kat_reentrant_result = LS_EINVAL;
+    result = ls_stream_transport_send(&transport_kat_stream, transport_kat_envelope, length);
+    if (result != LS_OK) {
+        return result;
+    }
+    return transport_kat_reentrant_result;
+}
+
+static ls_result_t run_transport_kat(const uint8_t *data, size_t length) {
+    if (length == 0u || length >= REDTEAM_CASE_NAME_MAX) {
+        return LS_EINVAL;
+    }
+    char name[REDTEAM_CASE_NAME_MAX];
+    memcpy(name, data, length);
+    name[length] = '\0';
+
+    ls_result_t result = init_runtime();
+    if (result != LS_OK) {
+        return result;
+    }
+    if (strcmp(name, "duplicate-fragment") == 0) {
+        return transport_kat_fragments(false);
+    }
+    if (strcmp(name, "conflicting-fragment") == 0) {
+        return transport_kat_fragments(true);
+    }
+    if (strcmp(name, "reentrant-send") == 0) {
+        return transport_kat_reentrant_send();
+    }
+    return LS_EINVAL;
+}
+
 static bool known_subcommand(const char *name) {
     return strcmp(name, "lep") == 0 || strcmp(name, "lep-null") == 0 ||
            strcmp(name, "crypto") == 0 || strcmp(name, "crypto-kat") == 0 ||
            strcmp(name, "replay") == 0 || strcmp(name, "storage") == 0 ||
-           strcmp(name, "storage-kat") == 0 || strcmp(name, "transport") == 0;
+           strcmp(name, "storage-kat") == 0 || strcmp(name, "transport") == 0 ||
+           strcmp(name, "transport-kat") == 0;
 }
 
 int main(int argc, char **argv) {
     if (argc != 3) {
         fprintf(stderr,
                 "usage: redteam-harness "
-                "<lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport> <input-file>\n");
+                "<lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|transport-kat> <input-file>\n");
         return 2;
     }
     /* Reject an unknown subcommand before touching the input file so a bad
@@ -1052,6 +1190,8 @@ int main(int argc, char **argv) {
             result = run_storage(input, length);
         } else if (strcmp(argv[1], "storage-kat") == 0) {
             result = run_storage_kat(input, length);
+        } else if (strcmp(argv[1], "transport-kat") == 0) {
+            result = run_transport_kat(input, length);
         } else {
             result = run_transport(input, length);
         }
