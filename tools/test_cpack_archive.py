@@ -43,14 +43,21 @@ def main() -> int:
         # (...-targets-debug.cmake) or in the plain targets file. Match the
         # archive's actual shape instead of assuming --config names a config
         # the exporter wrote.
-        config_files = list((prefix / "lib/cmake/laststate-latch").glob(
-            "laststate-latch-targets-*.cmake"))
+        config_files = []
+        for libdir in ("lib", "lib64"):
+            config_files.extend((prefix / libdir / "cmake/laststate-latch").glob(
+                "laststate-latch-targets-*.cmake"))
         imported_config = ""
         if config_files:
-            imported_config = config_files[0].name.split("targets-", 1)[1].removesuffix(".cmake")
-        run(["cmake", "-S", str(args.consumer.resolve()), "-B", str(build),
-             f"-DCMAKE_PREFIX_PATH={prefix}",
-             f"-DCMAKE_BUILD_TYPE={imported_config}"])
+            imported_config = config_files[0].name.split("targets-", 1)[1].removesuffix(".cmake").upper()
+        # Accept whatever config the exporter wrote (Debug, Release or none).
+        config_map = "DEBUG;RELEASE;RELWITHDEBINFO;MINSIZEREL;NONE"
+        cmake_argv = ["cmake", "-S", str(args.consumer.resolve()), "-B", str(build),
+                      f"-DCMAKE_PREFIX_PATH={prefix}",
+                      f"-DCMAKE_BUILD_TYPE={imported_config or 'Debug'}"]
+        for requested in ("DEBUG", "RELEASE"):
+            cmake_argv.append(f"-DCMAKE_MAP_IMPORTED_CONFIG_{requested}={config_map}")
+        run(cmake_argv)
         run(["cmake", "--build", str(build), "--config", args.config])
         c_program = build / ("c-consumer.exe" if shutil.which("where") else "c-consumer")
         if not c_program.exists() and (build / args.config / "c-consumer.exe").exists():
