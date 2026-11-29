@@ -74,9 +74,17 @@ ls_result_t ls_envelope_visit(const uint8_t *data, size_t length, ls_tlv_visitor
                               void *context);
 ls_result_t ls_envelope_decrypt_payload(const uint8_t *data, size_t length, uint8_t *plaintext,
                                         size_t capacity, size_t *plaintext_length);
+/* Decrypts into workspace (which must be at least info.payload_length bytes)
+ * and visits the plaintext TLVs. For encrypted envelopes a NULL workspace is
+ * rejected with LS_EINVAL: this API always visits bytes, so verify-only callers should use
+ * ls_envelope_decrypt_payload(data, length, NULL, 0, &len) or
+ * ls_envelope_verify_auth() instead. */
 ls_result_t ls_envelope_visit_secure(const uint8_t *data, size_t length, uint8_t *workspace,
                                      size_t workspace_size, ls_tlv_visitor_t visitor,
                                      void *context);
+/* As ls_envelope_visit_secure(), with replay-window acceptance checked after
+ * authentication and before the visitor runs. NULL workspace is rejected with
+ * LS_EINVAL for encrypted envelopes. */
 ls_result_t ls_envelope_visit_secure_replay(const uint8_t *data, size_t length,
                                             ls_envelope_replay_t *replay, uint8_t *workspace,
                                             size_t workspace_size, ls_tlv_visitor_t visitor,

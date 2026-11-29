@@ -30,6 +30,10 @@ typedef ls_result_t (*ls_crypto_xchacha20_poly1305_encrypt_fn)(
     void *context, const uint8_t key[32], const uint8_t nonce[24], const uint8_t *aad,
     size_t aad_length, const uint8_t *plaintext, uint8_t *ciphertext, size_t length,
     uint8_t tag[16]);
+/* `plaintext` may be NULL for verify-only decryption: the provider must then
+ * authenticate the tag and ciphertext/AAD without writing or dereferencing
+ * the output pointer. `length` still describes the ciphertext and tag check;
+ * providers that cannot support verify-only mode must return LS_ENOTSUP. */
 typedef ls_result_t (*ls_crypto_xchacha20_poly1305_decrypt_fn)(
     void *context, const uint8_t key[32], const uint8_t nonce[24], const uint8_t *aad,
     size_t aad_length, const uint8_t *ciphertext, uint8_t *plaintext, size_t length,

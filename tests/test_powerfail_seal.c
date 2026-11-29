@@ -27,6 +27,9 @@ static uint8_t captured[LS_MAX_EVENT_SIZE];
 static size_t captured_length;
 static unsigned tlv23_seen;
 static uint16_t tlv23_length;
+static uint32_t promoted_cfsr;
+static uint32_t promoted_fault_address;
+static bool promoted_fault_seen;
 
 static bool available(void *context) {
     (void)context;
@@ -56,6 +59,25 @@ static ls_result_t count_tlv23(void *context, uint16_t type, const uint8_t *valu
     if (type == LS_TLV_POWERFAIL_SEAL) {
         tlv23_seen++;
         tlv23_length = length;
+    }
+    return LS_OK;
+}
+
+/* LS_TLV_FAULT is 13 little-endian u32 status words: index 0 is CFSR and
+ * index 11 is fault_address. A non-zero CFSR makes this regression
+ * discriminating — the old code copied CFSR into fault_address. */
+static uint32_t read_le_u32(const uint8_t *value) {
+    return (uint32_t)value[0] | ((uint32_t)value[1] << 8u) | ((uint32_t)value[2] << 16u) |
+           ((uint32_t)value[3] << 24u);
+}
+
+static ls_result_t check_fault_address(void *context, uint16_t type, const uint8_t *value,
+                                       uint16_t length) {
+    (void)context;
+    if (type == LS_TLV_FAULT && length >= 12u * 4u) {
+        promoted_cfsr = read_le_u32(value);
+        promoted_fault_address = read_le_u32(value + 11u * 4u);
+        promoted_fault_seen = true;
     }
     return LS_OK;
 }
@@ -109,8 +131,17 @@ int main(void) {
     CHECK(!ls_powerfail_sealed_read(&info));
     CHECK(!ls_powerfail_last_seal().sealed_ok);
 
-    /* 2. NMI seal survives ls_init (retained) and promotes on next boot. */
+    /* 2. NMI seal survives ls_init (retained) and promotes on next boot.
+     * Seed a minimal snapshot with a non-zero CFSR so the seal carries a real
+     * status word; otherwise both CFSR and fault_address are zero and the
+     * field-mixup regression would pass with the bug still present. */
+    ls_minimal_snapshot_clear();
+    ls_capture_minimal_fault(0x0800f001u, 0x0800f101u, 0x20001000u, 0x20002000u, 0x82u, 0x40u,
+                             LS_FAULT_HARD, 0xfffffff9u, 0x21000000u, 0u,
+                             LS_MINIMAL_SNAPSHOT_FRAME_VALID, 0u, 1u);
     ls_powerfail_seal(LS_POWERFAIL_BROWNOUT, 2100u);
+    /* Only the seal should be promoted at the next boot. */
+    ls_minimal_snapshot_clear();
     CHECK(ls_powerfail_sealed_read(&info));
     CHECK(info.reason == LS_POWERFAIL_BROWNOUT && info.vcap_mv == 2100u && info.sealed_ok);
     CHECK(boot_runtime(&storage, &transport) == 0);
@@ -131,6 +162,13 @@ int main(void) {
     CHECK(ls_envelope_visit(captured, captured_length, count_tlv23, 0) == LS_OK);
     CHECK(tlv23_seen == 1u);
     CHECK(tlv23_length == 13u);
+    promoted_cfsr = 0u;
+    promoted_fault_address = 0xffffffffu;
+    promoted_fault_seen = false;
+    CHECK(ls_envelope_visit(captured, captured_length, check_fault_address, 0) == LS_OK);
+    CHECK(promoted_fault_seen);
+    CHECK(promoted_cfsr == 0x82u);
+    CHECK(promoted_fault_address == 0u);
 
     /* 4. Double NMI seals once (dying rail must not torn-write). */
     make_storage(&storage);

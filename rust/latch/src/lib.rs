@@ -143,6 +143,13 @@ pub enum DecodeError {
     Tlv,
 }
 
+/// A structurally validated LEP v1 envelope.
+///
+/// `parse` checks framing, lengths, versions, flags and CRCs. It does **not**
+/// verify HMAC or AEAD tags and has no access to device keys: `flags` may mark
+/// an envelope authenticated or encrypted while `payload()` still contains
+/// unauthenticated (or ciphertext) bytes. Callers must authenticate the bytes
+/// through the C runtime before treating TLV contents as trusted evidence.
 pub struct Envelope<'a> {
     pub version: u8,
     pub message_type: u8,
@@ -154,6 +161,8 @@ pub struct Envelope<'a> {
     encrypted: bool,
 }
 impl<'a> Envelope<'a> {
+    /// Parses framing and CRCs only. This is not authentication: no MAC or
+    /// Poly1305 tag is verified here.
     pub fn parse(data: &'a [u8]) -> Result<Self, DecodeError> {
         if data.len() < LEP_HEADER_SIZE + 4 {
             return Err(DecodeError::TooShort);
@@ -222,10 +231,15 @@ impl<'a> Envelope<'a> {
         self.flags & ENVELOPE_TRUNCATED != 0
     }
 
+    /// Raw payload bytes: plaintext for unauthenticated envelopes, ciphertext
+    /// for encrypted ones. Never call this trusted evidence without a separate
+    /// authentication step.
     pub fn payload(&self) -> &'a [u8] {
         self.payload
     }
 
+    /// Iterates TLVs in the raw payload. Structural skippability is checked,
+    /// authenticity is not: a verified tag is required before acting on values.
     pub fn tlvs(&self) -> TlvIterator<'a> {
         TlvIterator {
             remaining: self.payload,
