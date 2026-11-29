@@ -37,6 +37,11 @@ class CoreTest(unittest.TestCase):
         results = [Result("a", "PASS", ""), Result("b", "FAIL", "x"), Result("c", "SKIP", "no tool")]
         self.assertEqual(summary(results), {"pass": 1, "fail": 1, "skip": 1})
 
+    def test_unavailable_harness_is_skipped_not_passed(self):
+        results = [Result("lep", "SKIP", "harness not built")]
+        self.assertEqual(summary(results)["skip"], 1)
+        self.assertEqual(summary(results)["pass"], 0)
+
     def test_runner_timeout_is_recorded_not_raised(self):
         r = run_cmd([sys.executable, "-c", "import time; time.sleep(5)"], timeout_s=1)
         self.assertTrue(r.timed_out)
@@ -215,6 +220,19 @@ class CoreTest(unittest.TestCase):
             r = run_cmd([path, "lep", f.name], timeout_s=10)
         self.assertEqual(r.rc, 0)
         self.assertRegex(r.stdout, r"RESULT [A-Z]+")
+
+
+class OrchestratorTest(unittest.TestCase):
+    def test_report_payload_has_global_not_hardware_tested(self):
+        from .run_all import _with_disclaimer
+
+        payload = _with_disclaimer({
+            "results": [Result("lep", "SKIP", "harness not built").to_dict()],
+            "summary": {"pass": 0, "fail": 0, "skip": 1},
+        })
+        self.assertTrue(payload["not_hardware_tested"])
+        self.assertEqual(payload["summary"]["skip"], 1)
+        self.assertEqual(payload["summary"]["pass"], 0)
 
 
 class HygieneScanTest(unittest.TestCase):
