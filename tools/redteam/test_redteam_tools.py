@@ -18,6 +18,7 @@ from .runner import run_cmd
 from .sim_crypto import classify_crypto
 from .sim_lep import classify_lep, encrypted_envelope, find_harness
 from .sim_replay import classify_replay
+from .sim_storage import classify_storage
 from .ui import UI
 
 
@@ -49,6 +50,10 @@ class CoreTest(unittest.TestCase):
     def test_replay_duplicate_is_eauth(self):
         self.assertEqual(classify_replay("duplicate").expected, "EAUTH")
 
+    def test_torn_write_keeps_last_committed_image(self):
+        self.assertEqual(classify_storage("torn-commit").expected, "OK")
+        self.assertTrue(classify_storage("torn-commit").detail_host_model)
+
     def test_crypto_expectations_cover_all_cases(self):
         expected = {name: classify_crypto(name).expected for name in (
             "verify-only", "tag-flip", "wrong-key-id", "nonce-reuse",
@@ -71,6 +76,25 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(expected, {
             "fresh": "OK", "duplicate": "EAUTH", "out-of-order": "EAUTH", "wraparound": "OK",
         })
+
+    def test_storage_expectations_cover_all_cases(self):
+        expected = {name: classify_storage(name).expected for name in (
+            "torn-commit", "crc-corruption", "missing-commit-marker",
+            "corrupted-wear-candidate", "mirror-fallback", "spool-cap-rejection",
+            "secure-nonce-reuse", "powerfail-seal-cfsr",
+        )}
+        self.assertEqual(expected, {
+            "torn-commit": "OK",
+            "crc-corruption": "OK",
+            "missing-commit-marker": "OK",
+            "corrupted-wear-candidate": "OK",
+            "mirror-fallback": "OK",
+            "spool-cap-rejection": "ENOSPACE",
+            "secure-nonce-reuse": "EAUTH",
+            "powerfail-seal-cfsr": "OK",
+        })
+        for name in expected:
+            self.assertTrue(classify_storage(name).detail_host_model)
 
     def _run_harness_mode(self, mode, data):
         path = find_harness(os.environ.get("LATCH_REDTEAM_HARNESS"))
@@ -96,6 +120,26 @@ class CoreTest(unittest.TestCase):
         r = self._run_harness_mode("replay", b"5 5")
         self.assertEqual(r.rc, 0, r.stderr)
         self.assertIn("RESULT EAUTH", r.stdout)
+
+    def test_harness_storage_kat_torn_commit_is_ok(self):
+        r = self._run_harness_mode("storage-kat", b"torn-commit")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT OK", r.stdout)
+
+    def test_harness_storage_kat_spool_cap_is_enospace(self):
+        r = self._run_harness_mode("storage-kat", b"spool-cap-rejection")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT ENOSPACE", r.stdout)
+
+    def test_harness_storage_kat_nonce_reuse_is_eauth(self):
+        r = self._run_harness_mode("storage-kat", b"secure-nonce-reuse")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT EAUTH", r.stdout)
+
+    def test_harness_storage_kat_powerfail_seal_zero_fault_address(self):
+        r = self._run_harness_mode("storage-kat", b"powerfail-seal-cfsr")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT OK", r.stdout)
 
     def test_harness_rejects_null_workspace_on_encrypted_envelope(self):
         path = find_harness(os.environ.get("LATCH_REDTEAM_HARNESS"))
