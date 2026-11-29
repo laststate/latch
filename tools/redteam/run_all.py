@@ -213,24 +213,32 @@ def run_stages(ui, stages, workers: int, harness: str | None = None,
     """Dispatch stages in parallel, returning results in canonical stage order."""
     labels = [label for label, _ in stages]
     collected: dict[int, list[Result]] = {}
-    with ui.board(len(labels), labels) as board:
-        with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+    pool = ThreadPoolExecutor(max_workers=max(1, int(workers)))
+    try:
+        with ui.board(len(labels), labels) as board:
             futures = {}
-            for index, (label, stage) in enumerate(stages):
-                board.start(index)
-                if expected is not None:
-                    board.set_expected(index, expected.get(label))
-                future = pool.submit(stage, _StageUI(board, index, ui), harness, timeout_s)
-                futures[future] = (index, label)
-            for future in as_completed(futures):
-                index, label = futures[future]
-                try:
-                    stage_results = list(future.result())
-                except Exception as exc:  # a broken stage must not hide siblings
-                    stage_results = [Result(label, FAIL,
-                                            f"{label}: {type(exc).__name__}: {exc}", 0)]
-                board.finish(index, *_stage_outcome(stage_results))
-                collected[index] = stage_results
+            try:
+                for index, (label, stage) in enumerate(stages):
+                    board.start(index)
+                    if expected is not None:
+                        board.set_expected(index, expected.get(label))
+                    future = pool.submit(stage, _StageUI(board, index, ui), harness, timeout_s)
+                    futures[future] = (index, label)
+                for future in as_completed(futures):
+                    index, label = futures[future]
+                    try:
+                        stage_results = list(future.result())
+                    except Exception as exc:  # a broken stage must not hide siblings
+                        stage_results = [Result(label, FAIL,
+                                                f"{label}: {type(exc).__name__}: {exc}", 0)]
+                    board.finish(index, *_stage_outcome(stage_results))
+                    collected[index] = stage_results
+            except KeyboardInterrupt:
+                for future in futures:
+                    future.cancel()
+                raise  # the board context still closes and stops its ticker
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     results: list[Result] = []
     for index in range(len(stages)):
         results.extend(collected.get(index, []))
@@ -306,8 +314,12 @@ def main(argv: list[str] | None = None) -> int:
             ("faults", sim_faults),
         )
     }
-    results = run_stages(ui, stages, workers, harness=harness, timeout_s=args.timeout,
-                         expected=expected)
+    try:
+        results = run_stages(ui, stages, workers, harness=harness, timeout_s=args.timeout,
+                             expected=expected)
+    except KeyboardInterrupt:
+        ui._echo("  interrupted — no report written")
+        return 130
 
     counts = summary(results)
     payload = _write_reports(results, build_dir=build_dir, harness=harness)

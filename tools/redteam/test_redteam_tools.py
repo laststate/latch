@@ -295,7 +295,7 @@ class BoardTest(unittest.TestCase):
         self.assertNotIn("\x1b[", plain.getvalue())
         self.assertIn("Crash evidence that survives reboot", plain.getvalue())
 
-    def test_interactive_board_uses_saved_cursor_and_final_marks(self):
+    def test_interactive_board_uses_cursor_up_and_final_marks(self):
         stream = io.StringIO()
         with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
             ui = UI(stream=stream, force_render=True)
@@ -305,7 +305,7 @@ class BoardTest(unittest.TestCase):
                 board.finish(0, "PASS", "case 3/13: ok")
                 board.finish(1, "FAIL", "case 3/13: no")
         text = stream.getvalue()
-        self.assertIn("\x1b7", text)
+        self.assertIn("\r", text)
         self.assertIn("\x1b[2A", text)
         self.assertIn("◆", text)
         self.assertIn("✗", text)
@@ -382,10 +382,10 @@ class BoardTest(unittest.TestCase):
             with ui.board(2, ["short", "long"]) as board:
                 board.update(0, "x")
                 board.update(1, "y" * 60)
-        draw = stream.getvalue().rsplit("\x1b7", 1)[-1]
+        draw = stream.getvalue().rsplit("\x1b[2A", 1)[-1]
         widths = []
         for segment in draw.split("\r")[1:]:
-            segment = segment.split("\x1b8", 1)[0].split("\x1b[1B", 1)[0]
+            segment = segment.split("\x1b[1B", 1)[0]
             widths.append(len(_ANSI_RE.sub("", segment)))
         self.assertEqual(len(widths), 2)
         self.assertEqual(widths[0], widths[1])
@@ -797,7 +797,7 @@ class BoardRenderTest(unittest.TestCase):
             board.result(0, "short")
         text = stream.getvalue()
         self.assertIn("\x1b[2K", text)
-        last = text.rsplit("\x1b7", 1)[-1]
+        last = text.rsplit("\x1b[1A", 1)[-1]
         self.assertNotIn("x" * 20, last)
 
     def test_board_redraws_while_stage_is_silent(self):
@@ -806,7 +806,7 @@ class BoardRenderTest(unittest.TestCase):
         with ui.board(1, ["check"]) as board:
             board.start(0)
             time.sleep(0.30)
-        self.assertGreater(stream.getvalue().count("\x1b7") - 1, 1)
+        self.assertGreater(stream.getvalue().count("\r"), 2)
 
     def test_detail_is_clipped_to_terminal_width(self):
         with mock.patch("tools.redteam.ui.shutil.get_terminal_size",
@@ -818,6 +818,15 @@ class BoardRenderTest(unittest.TestCase):
         visible = _ANSI_RE.sub("", stream.getvalue()).splitlines()
         self.assertTrue(visible)
         self.assertLessEqual(max(len(line) for line in visible), 59)
+
+    def test_interrupt_does_not_wait_for_pool_shutdown(self):
+        from .run_all import run_stages
+
+        with mock.patch("tools.redteam.run_all.as_completed",
+                        side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                run_stages(UI(stream=io.StringIO(), json=True),
+                           [("lep", fake_stage(0, 0))], workers=1)
 
 
 if __name__ == "__main__":

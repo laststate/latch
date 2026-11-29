@@ -390,13 +390,17 @@ class _Board:
                 for index, row in enumerate(self._rows)]
 
     def _draw_locked(self) -> None:
-        """Save cursor, step up over the reserved rows, rewrite, restore."""
+        """Step up over the reserved rows, rewrite each in place, step back.
+
+        DECSC/DECRC (\\x1b7/\\x1b8) are not reliably supported by every Windows
+        terminal; plain cursor-up/down plus carriage return is.
+        """
         lines = self._lines_locked(colored=True)
         if not lines:
             return
         visible = [_ANSI_RE.sub("", line) for line in lines]
         width = max(len(text) for text in visible)
-        chunks = ["\x1b7", f"\x1b[{len(lines)}A"]
+        chunks = [f"\x1b[{len(lines)}A"]
         for index, line in enumerate(lines):
             # ANSI escape bytes are not screen columns: pad by visible width,
             # then erase the remainder so a previous, longer detail cannot
@@ -404,7 +408,7 @@ class _Board:
             chunks.append("\r" + line + " " * (width - len(visible[index])) + "\x1b[2K")
             if index < len(lines) - 1:
                 chunks.append("\x1b[1B")
-        chunks.append("\x1b8")
+        chunks.append("\x1b[1B")  # back to the line just below the board
         self.ui._write("".join(chunks))
         self.ui._flush()
 
