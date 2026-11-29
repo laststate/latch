@@ -2,18 +2,27 @@
 /* Latch billing realtime — tier-aware spool caps (header-only).
  *
  * Firmware stays offline-first and never dials billing-service directly.
- * The gateway (relay) and backend (trace) hold the live billing link and
- * push the provisioned tier down at boot / on re-provision. Latch caches
- * that tier in RAM (optionally retained) and sizes its spool caps from it,
- * so over-quota fleets degrade gracefully instead of losing newest evidence.
+ * Relay and Trace hold the live billing link (tier fetch + usage report).
+ * There is no gateway-to-device wire format for the tier yet, so the
+ * integrator calls ls_billing_apply() at boot and on re-provision. Latch
+ * caches that value in RAM (optionally retained) and derives a buffer cap
+ * from it, so over-quota fleets degrade gracefully instead of losing newest
+ * evidence.
+ *
+ * The cap is a static on-device policy table keyed by plan name. It is not
+ * driven by a billing-service entitlement field, and it does not resize
+ * Latch's own spool: LS_SPOOL_MAX_RECORDS stays a compile-time constant.
+ * ls_billing_admit() is an application-level gate over a buffer the
+ * integrator owns.
  *
  * Wiring (gateway side, not on-device):
- *   billing-service --SSE/webhook--> trace/relay --LEP/LSAK--> latch
+ *   billing-service --SSE/webhook--> trace/relay    (tier + usage)
+ *   relay --LEP/LSAK--> latch                       (not implemented)
  *
  * Usage:
  *   #include <laststate/billing.h>
  *   static ls_billing_tier_t g_tier;
- *   ls_billing_apply(&g_tier, LS_BILLING_PLAN_PILOT); // pushed by gateway
+ *   ls_billing_apply(&g_tier, LS_BILLING_PLAN_PILOT); // integrator, at boot
  *   if (!ls_billing_admit(&g_tier, pending_events)) { park_or_drop_oldest(); }
  */
 

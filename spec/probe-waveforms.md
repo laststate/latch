@@ -4,7 +4,7 @@ Probe waveforms represent hardware signal captures (e.g., from logic analyzers, 
 
 ## Waveform Format
 
-- **TLV Tag:** `0x11` (PROBE_WAVEFORM)
+- **TLV Tag:** `0x0030` (PROBE_WAVEFORM, reserved in the LEP registry)
 - **Sample Rate:** 4 bytes (Hz)
 - **Channel Count:** 2 bytes
 - **Sample Count:** 4 bytes
