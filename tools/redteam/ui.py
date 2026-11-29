@@ -16,6 +16,7 @@ import argparse
 import contextlib
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -243,6 +244,8 @@ class _Board:
         ]
         self._drawn = False
         self._closed = False
+        self._stop = None
+        self._ticker = None
 
     def __enter__(self) -> "_Board":
         with self._lock:
@@ -250,7 +253,22 @@ class _Board:
                 self.ui._write("\n" * len(self._rows))
                 self.ui._flush()
                 self._drawn = True
+        if self._drawn:
+            # Keep Braille frames, elapsed time and ETA alive while a stage is
+            # busy and emits no log lines; result callbacks alone are too rare.
+            self._stop = threading.Event()
+            self._ticker = threading.Thread(
+                target=self._tick, name="redteam-board", daemon=True)
+            self._ticker.start()
         return self
+
+    def _tick(self) -> None:
+        stop = self._stop
+        while stop is not None and not stop.wait(SPINNER_INTERVAL):
+            with self._lock:
+                if self._closed or not self._drawn:
+                    return
+                self._draw_locked()
 
     def __exit__(self, *exc) -> bool:
         self.close()
@@ -291,6 +309,13 @@ class _Board:
             if self._closed:
                 return
             self._closed = True
+            stop, ticker = self._stop, self._ticker
+        # Never join while holding the lock: the ticker needs it to redraw.
+        if stop is not None:
+            stop.set()
+        if ticker is not None:
+            ticker.join(timeout=1.0)
+        with self._lock:
             if self.ui.json or self.ui.quiet:
                 return
             if self.ui._interactive() and self._drawn:
@@ -318,7 +343,15 @@ class _Board:
 
     def _line(self, index: int, row: dict, *, colored: bool) -> str:
         mark = self._mark(row)
-        detail, explicit_counter, target = _split_counter(row["detail"])
+        # A row must fit on one screen line: wrapping breaks the cursor-up
+        # accounting used by the redraw. Clip the volatile detail, never the
+        # fixed counter/ETA tail that carries the useful status.
+        columns = shutil.get_terminal_size(fallback=(100, 24)).columns
+        limit = max(12, columns - 60)
+        raw_detail = str(row["detail"])
+        if len(raw_detail) > limit:
+            raw_detail = raw_detail[: max(0, limit - 1)] + "…"
+        detail, explicit_counter, target = _split_counter(raw_detail)
         label = self.labels[index]
         if not label.endswith("-worker"):
             label += "-worker"
@@ -365,8 +398,10 @@ class _Board:
         width = max(len(text) for text in visible)
         chunks = ["\x1b7", f"\x1b[{len(lines)}A"]
         for index, line in enumerate(lines):
-            # ANSI escape bytes are not screen columns: pad by visible width.
-            chunks.append("\r" + line + " " * (width - len(visible[index])))
+            # ANSI escape bytes are not screen columns: pad by visible width,
+            # then erase the remainder so a previous, longer detail cannot
+            # leave stale characters behind the new (shorter) one.
+            chunks.append("\r" + line + " " * (width - len(visible[index])) + "\x1b[2K")
             if index < len(lines) - 1:
                 chunks.append("\x1b[1B")
         chunks.append("\x1b8")

@@ -783,5 +783,42 @@ class DocumentationTest(unittest.TestCase):
         self.assertEqual(workflow.count("--timeout 300"), 2)
 
 
+class _TTY(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class BoardRenderTest(unittest.TestCase):
+    def test_row_redraw_erases_stale_text(self):
+        stream = _TTY()
+        ui = UI(stream=stream, force_render=True)
+        with ui.board(1, ["lep"]) as board:
+            board.result(0, "x" * 120)
+            board.result(0, "short")
+        text = stream.getvalue()
+        self.assertIn("\x1b[2K", text)
+        last = text.rsplit("\x1b7", 1)[-1]
+        self.assertNotIn("x" * 20, last)
+
+    def test_board_redraws_while_stage_is_silent(self):
+        stream = _TTY()
+        ui = UI(stream=stream, force_render=True)
+        with ui.board(1, ["check"]) as board:
+            board.start(0)
+            time.sleep(0.30)
+        self.assertGreater(stream.getvalue().count("\x1b7") - 1, 1)
+
+    def test_detail_is_clipped_to_terminal_width(self):
+        with mock.patch("tools.redteam.ui.shutil.get_terminal_size",
+                        return_value=os.terminal_size((60, 24))):
+            stream = _TTY()
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(1, ["lep"]) as board:
+                board.result(0, "z" * 200)
+        visible = _ANSI_RE.sub("", stream.getvalue()).splitlines()
+        self.assertTrue(visible)
+        self.assertLessEqual(max(len(line) for line in visible), 59)
+
+
 if __name__ == "__main__":
     unittest.main()
