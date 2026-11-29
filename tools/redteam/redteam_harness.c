@@ -10,7 +10,7 @@
 //   <lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|transport-kat>
 //   <input-file>
 //
-// Input formats (all capped at LS_MAX_EVENT_SIZE bytes):
+// Input formats (read buffer allows real oversize attacks; modes re-check caps):
 //   lep       binary LEP envelope (validation + secure TLV visits)
 //   lep-null  binary encrypted LEP envelope; visit_secure() must reject a
 //             NULL workspace with LS_EINVAL before any decryption
@@ -1173,7 +1173,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "unknown subcommand: %s\n", argv[1]);
         return 2;
     }
-    static uint8_t input[LS_MAX_EVENT_SIZE];
+    /* Oversize attacks need real bytes beyond the runtime cap, not only a
+     * forged declared length. Every mode re-checks its own internal buffer. */
+    static uint8_t input[2u * LS_MAX_EVENT_SIZE + 64u];
     size_t length = 0u;
     ls_result_t result = read_input(argv[2], input, sizeof input, &length);
     if (result == LS_OK) {

@@ -89,8 +89,11 @@ int main(void) {
     uint8_t digest[32];
     memset(key, 0x0b, sizeof(key));
     ls_hmac_sha256(key, sizeof(key), (const uint8_t *)"Hi There", 8u, digest);
-    CHECK(equal_hex(digest, "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
-                    sizeof(digest)));
+    CHECK(equal_hex(
+        digest,
+        "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7", /* KAT known-answer
+                                                                               vector */
+        sizeof(digest)));
 
     uint8_t chacha_key[32];
     uint8_t nonce[12] = {0, 0, 0, 9, 0, 0, 0, 0x4a, 0, 0, 0, 0};
@@ -99,10 +102,13 @@ int main(void) {
         chacha_key[index] = (uint8_t)index;
     }
     ls_chacha20_xor(chacha_key, nonce, 1u, NULL, stream, sizeof(stream));
-    CHECK(equal_hex(stream,
-                    "10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4"
-                    "ed2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e",
-                    sizeof(stream)));
+    CHECK(equal_hex(
+        stream,
+        "10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4" /* KAT known-answer vector
+                                                                           */
+        "ed2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e", /* KAT known-answer
+                                                                                vector */
+        sizeof(stream)));
     CHECK(ls_replay_accept(10u));
     CHECK(!ls_replay_accept(10u));
     CHECK(ls_replay_accept(9u));

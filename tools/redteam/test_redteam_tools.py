@@ -11,6 +11,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -26,6 +27,8 @@ from .sim_replay import classify_replay
 from .sim_storage import classify_storage
 from .sim_transport import classify_transport
 from .ui import UI, RowUI, _ANSI_RE, adaptive_workers, heavy_timeout
+from .sim_lep import FLAG_AUTHENTICATED, FLAG_AEAD, FLAG_ENCRYPTED, FLAG_TRUNCATED
+from .sim_lep import KNOWN_FLAGS, MAX_ASSIGNED_TLV, MAX_EVENT_SIZE
 
 
 def fake_stage(index, delay):
@@ -784,6 +787,29 @@ class DocumentationTest(unittest.TestCase):
         root = pathlib.Path(__file__).resolve().parents[2]
         workflow = (root / ".github" / "workflows" / "redteam.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count("--timeout 300"), 2)
+
+
+class ContractDriftTest(unittest.TestCase):
+    def test_host_flags_tlv_and_event_cap_match_public_headers(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        envelope = (root / "include/laststate/envelope.h").read_text(encoding="utf-8")
+        config = (root / "include/laststate/config.h").read_text(encoding="utf-8")
+        flags = dict(re.findall(r"^#define\s+LS_ENVELOPE_(\w+)\s+(\d+)u", envelope, re.M))
+        self.assertEqual(int(flags["AUTHENTICATED"]), FLAG_AUTHENTICATED)
+        self.assertEqual(int(flags["ENCRYPTED"]), FLAG_ENCRYPTED)
+        self.assertEqual(int(flags["AEAD"]), FLAG_AEAD)
+        self.assertEqual(int(flags["TRUNCATED"]), FLAG_TRUNCATED)
+        self.assertEqual(
+            KNOWN_FLAGS,
+            sum(int(flags[name]) for name in
+                ("AUTHENTICATED", "ENCRYPTED", "AEAD", "TRUNCATED")),
+        )
+        assigned = [int(value) for value in
+                    re.findall(r"LS_TLV_\w+\s*=\s*(\d+)", envelope)]
+        self.assertEqual(MAX_ASSIGNED_TLV, max(assigned))
+        event_cap = re.search(r"^#define\s+LS_MAX_EVENT_SIZE\s+(\d+)u", config, re.M)
+        self.assertIsNotNone(event_cap)
+        self.assertEqual(MAX_EVENT_SIZE, int(event_cap.group(1)))
 
 
 class _TTY(io.StringIO):

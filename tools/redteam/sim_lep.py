@@ -40,11 +40,13 @@ VERSION = 1
 FLAG_AUTHENTICATED = 1
 FLAG_ENCRYPTED = 2
 FLAG_AEAD = 4
-KNOWN_FLAGS = FLAG_AUTHENTICATED | FLAG_ENCRYPTED | FLAG_AEAD
+FLAG_TRUNCATED = 8  # LS_ENVELOPE_TRUNCATED; common in production captures
+KNOWN_FLAGS = FLAG_AUTHENTICATED | FLAG_ENCRYPTED | FLAG_AEAD | FLAG_TRUNCATED
 SECURITY_METADATA_SIZE = 28
 HMAC_SIZE = 32
 AEAD_TAG_SIZE = 16
 MAX_ASSIGNED_TLV = 23  # LS_TLV_POWERFAIL_SEAL; higher types are skippable
+MAX_EVENT_SIZE = 512  # LS_MAX_EVENT_SIZE default in include/laststate/config.h
 RESULT_TOKEN = re.compile(r"^\s*RESULT\s+([A-Z]+)\s*$", re.MULTILINE)
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -139,6 +141,8 @@ def classify_lep(data: bytes) -> AttackCase:
     if payload_crc != _crc32(data[HEADER_SIZE:crc_offset]):
         return AttackCase("bad-payload-crc", "ECORRUPT", True)
 
+    if (flags & FLAG_TRUNCATED) and not encrypted:
+        return AttackCase("truncated-flag", "OK", True)
     if encrypted:
         return AttackCase("null-workspace-encrypted", "EINVAL", True)
 
@@ -164,6 +168,8 @@ def classify_lep(data: bytes) -> AttackCase:
         return AttackCase("unknown-skippable-tlv", "OK", True)
     if zero_length:
         return AttackCase("zero-length-tlv", "OK", True)
+    if len(data) > MAX_EVENT_SIZE:
+        return AttackCase("oversized-real-envelope", "OK", True)
     return AttackCase("valid-envelope", "OK", True)
 
 
@@ -185,6 +191,7 @@ def _scenarios() -> tuple[_Scenario, ...]:
         _Scenario("bad-magic", b"XXXX" + valid[4:], "ECORRUPT"),
         _Scenario("bad-version", valid[:4] + b"\x02" + valid[5:], "ECORRUPT"),
         _Scenario("bad-flags", valid[:7] + b"\x80" + valid[8:], "ECORRUPT"),
+        _Scenario("truncated-flag", build_envelope(valid_payload, flags=FLAG_TRUNCATED), "OK"),
         _Scenario("length-overflow", valid[:16] + _u32(0xFFFFFFFF) + valid[20:], "ECORRUPT"),
         _Scenario("bad-header-crc",
                   valid[:20] + _u32(struct.unpack_from("<I", valid, 20)[0] ^ 1) + valid[24:],
@@ -195,6 +202,8 @@ def _scenarios() -> tuple[_Scenario, ...]:
         _Scenario("oversized-tlv-length", build_envelope(struct.pack("<HH", 3, 0xFFFF)), "ECORRUPT"),
         _Scenario("zero-length-tlv", build_envelope(_tlv(3, b"")), "OK"),
         _Scenario("unknown-skippable-tlv", build_envelope(_tlv(0x2710, b"future-value")), "OK"),
+        _Scenario("oversized-real-envelope",
+                  build_envelope(_tlv(3, b"A" * (MAX_EVENT_SIZE + 64))), "OK"),
         _Scenario("null-workspace-encrypted", encrypted_envelope(), "EINVAL", "lep-null"),
         _Scenario("valid-envelope", valid, "OK"),
     )

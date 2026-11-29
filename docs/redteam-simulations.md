@@ -78,12 +78,16 @@ exits `1` only when it records a `FAIL`.
 | `--harness PATH` | Use this `redteam-harness` executable instead of discovering one; a missing path is a `FAIL` usage error. |
 | `--timeout SECONDS` | Per-command timeout, default `30`; cold builds, packaging and Rust stages use at least `300`. |
 | `--workers N` | Set the number of parallel stage workers; default is adaptive (2–6 by CPU/memory). |
+| `--strict` | Release gate: exit non-zero if any scenario is `SKIP`, even with no `FAIL`. |
 | `--verbose` | Print a final per-scenario table (`scenario`, `status`, `detail`, `elapsed_ms`); suppressed with `--json` and with `--quiet` (`--quiet` wins). |
 
 ## Parallel workers and console output
 
-`run_all.py` dispatches its seven stages in parallel through a bounded
-`ThreadPoolExecutor`. The default worker count is adaptive:
+`run_all.py` runs the whole-project check **first** as a barrier, then
+dispatches the six read-only scenario stages in parallel through a bounded
+`ThreadPoolExecutor`. The barrier prevents a rebuild of `build/redteam` from
+racing the harness executable (ETXTBSY on Linux, locked `.exe` on Windows).
+The default worker count is adaptive:
 `min(6, max(2, cpu_count // 2))`, capped at `2` when less than 512 MiB of
 memory is available, so it stays in the range **2–6 threads**. Pass
 `--workers N` to override it (`N` is clamped to at least 1). Stages may finish
@@ -111,6 +115,15 @@ on measured throughput. When no total is published, the row honestly shows
 `n done` and `ETA --`; it never substitutes the stage count for the case count.
 An explicit `case n/m` marker in a detail is still recognised as a counter;
 other fractions in a detail are not.
+
+The host model cannot silently drift from the C headers: a unit test parses
+`include/laststate/envelope.h` and `include/laststate/config.h` and asserts the
+known flags (`LS_ENVELOPE_TRUNCATED` included), the highest assigned TLV and
+`LS_MAX_EVENT_SIZE` match the Python constants. The LEP matrix exercises the
+`TRUNCATED` flag and a genuinely oversized envelope (not only a forged length);
+the replay matrix covers the exact 63/64-slot window boundaries and documents
+that in-window reordering is accepted by design; the transport matrix includes
+a forged LSAK to pin the unauthenticated-ACK threat boundary in a test.
 
 `--verbose` adds a final table with one row per scenario giving `scenario`,
 `status`, `detail` and `elapsed_ms`. It is ignored under `--json`, where stdout

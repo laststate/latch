@@ -211,35 +211,48 @@ def _expected_stage_total(module) -> int | None:
 def run_stages(ui, stages, workers: int, harness: str | None = None,
                timeout_s: float = DEFAULT_TIMEOUT_S,
                expected: dict[str, int | None] | None = None) -> list[Result]:
-    """Dispatch stages in parallel, returning results in canonical stage order."""
+    """Run build/check first, then the read-only scenarios in parallel.
+
+    ``check_project`` rebuilds ``build/redteam`` while every other stage reads
+    the same tree (harness executable, CTest binaries). Running them together
+    risks ETXTBSY on Linux and a locked .exe on Windows, so the build stage is
+    a barrier; the scenario stages remain genuinely parallel.
+    """
     labels = [label for label, _ in stages]
     collected: dict[int, list[Result]] = {}
-    pool = ThreadPoolExecutor(max_workers=max(1, int(workers)))
-    try:
-        with ui.board(len(labels), labels) as board:
+
+    def invoke(board, index: int, label: str, stage) -> list[Result]:
+        board.start(index)
+        if expected is not None:
+            board.set_expected(index, expected.get(label))
+        try:
+            results = list(stage(_StageUI(board, index, ui), harness, timeout_s))
+        except Exception as exc:  # a broken stage must not hide siblings
+            results = [Result(label, FAIL, f"{label}: {type(exc).__name__}: {exc}", 0)]
+        board.finish(index, *_stage_outcome(results))
+        return results
+
+    with ui.board(len(labels), labels) as board:
+        for index, (label, stage) in enumerate(stages):
+            if label == "check_project":
+                collected[index] = invoke(board, index, label, stage)
+        concurrent = [(index, label, stage) for index, (label, stage) in enumerate(stages)
+                      if label != "check_project"]
+        pool = ThreadPoolExecutor(max_workers=max(1, int(workers)))
+        try:
             futures = {}
             try:
-                for index, (label, stage) in enumerate(stages):
-                    board.start(index)
-                    if expected is not None:
-                        board.set_expected(index, expected.get(label))
-                    future = pool.submit(stage, _StageUI(board, index, ui), harness, timeout_s)
-                    futures[future] = (index, label)
+                for index, label, stage in concurrent:
+                    futures[pool.submit(invoke, board, index, label, stage)] = (index, label)
                 for future in as_completed(futures):
-                    index, label = futures[future]
-                    try:
-                        stage_results = list(future.result())
-                    except Exception as exc:  # a broken stage must not hide siblings
-                        stage_results = [Result(label, FAIL,
-                                                f"{label}: {type(exc).__name__}: {exc}", 0)]
-                    board.finish(index, *_stage_outcome(stage_results))
-                    collected[index] = stage_results
+                    index, _ = futures[future]
+                    collected[index] = future.result()
             except KeyboardInterrupt:
                 for future in futures:
                     future.cancel()
                 raise  # the board context still closes and stops its ticker
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
     results: list[Result] = []
     for index in range(len(stages)):
         results.extend(collected.get(index, []))
@@ -275,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="print a final per-Result table (suppressed with --json)")
     parser.add_argument("--workers", type=int, default=None,
                         help="parallel stage workers (default: adaptive)")
+    parser.add_argument("--strict", action="store_true",
+                        help="fail when any scenario is SKIP (release gate)")
     args = parser.parse_args(argv)
     workers = adaptive_workers() if args.workers is None else max(1, args.workers)
     ui = UI(json=args.json, quiet=args.quiet, no_color=args.no_color)
@@ -330,6 +345,15 @@ def main(argv: list[str] | None = None) -> int:
         ui.finish(results)
         if args.verbose and not args.quiet:
             _print_verbose_table(results)
+    if args.strict and counts["skip"]:
+        skipped = [item.name for item in results if item.status == SKIP]
+        message = f"strict mode: {counts['skip']} SKIP result(s): {', '.join(skipped)}"
+        if args.json:  # keep stdout a single JSON object
+            payload["strict_error"] = message
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            ui.fail(message)
+        return 1
     return 0 if counts["fail"] == 0 else 1
 
 
