@@ -39,6 +39,9 @@ _EXPECTED = {
     "duplicate": "EAUTH",
     "out-of-order": "EAUTH",
     "wraparound": "OK",
+    "window-boundary-63": "OK",
+    "window-boundary-64": "EAUTH",
+    "in-window-reorder": "OK",
 }
 
 
@@ -69,6 +72,9 @@ def _scenarios() -> tuple[_Scenario, ...]:
         _Scenario("duplicate", b"5 5", "EAUTH"),
         _Scenario("out-of-order", b"100 1", "EAUTH"),
         _Scenario("wraparound", b"4294967295 0 1", "OK"),
+        _Scenario("window-boundary-63", b"100 37", "OK"),
+        _Scenario("window-boundary-64", b"100 36", "EAUTH"),
+        _Scenario("in-window-reorder", b"100 99", "OK"),
     )
 
 

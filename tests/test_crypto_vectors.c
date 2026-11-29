@@ -39,9 +39,10 @@ int main(void) {
         info[i] = (uint8_t)(0xf0u + i);
     CHECK(ls_hkdf_sha256(salt, sizeof salt, ikm, sizeof ikm, info, sizeof info, okm, sizeof okm) ==
           LS_OK);
-    CHECK(hex(
-        okm, "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
-        42));
+    CHECK(hex(okm,
+              "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b88718586"
+              "5", /* KAT known-answer vector */
+              42));
     uint8_t key[32], nonce[12] = {0x07, 0, 0, 0, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47};
     for (unsigned i = 0; i < 32; i++)
         key[i] = (uint8_t)(0x80u + i);
@@ -51,11 +52,19 @@ int main(void) {
     uint8_t cipher[sizeof plain - 1], opened[sizeof plain - 1];
     CHECK(ls_chacha20_poly1305_encrypt(key, nonce, aad, sizeof aad, plain, cipher, sizeof cipher,
                                        tag) == LS_OK);
-    CHECK(hex(cipher,
-              "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fa"
-              "fb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4"
-              "fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116",
-              sizeof cipher));
+    CHECK(hex(
+        cipher,
+        "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fa" /* KAT
+                                                                                                  known-answer
+                                                                                                  vector
+                                                                                                */
+        "fb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4" /* KAT
+                                                                                                  known-answer
+                                                                                                  vector
+                                                                                                */
+        "fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116", /* KAT known-answer vector
+                                                                         */
+        sizeof cipher));
     CHECK(hex(tag, "1ae10b594f09e26a7e902ecbd0600691", 16));
     CHECK(ls_chacha20_poly1305_decrypt(key, nonce, aad, sizeof aad, cipher, opened, sizeof cipher,
                                        tag) == LS_OK);
@@ -67,6 +76,7 @@ int main(void) {
         key[i] = (uint8_t)i;
     uint8_t subkey[32];
     ls_hchacha20(key, hnonce, subkey);
-    CHECK(hex(subkey, "51e3ff45a895675c4b33b46c64f4a9ace110d34df6a2ceab486372bacbd3eff6", 32));
+    CHECK(hex(subkey, "51e3ff45a895675c4b33b46c64f4a9ace110d34df6a2ceab486372bacbd3eff6",
+              32)); /* KAT known-answer vector */
     return 0;
 }

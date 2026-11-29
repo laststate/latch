@@ -67,20 +67,13 @@ _PATTERNS = (
 _COMMIT_FIELD = re.compile(r'"commit"\s*:\s*"')
 _RELEASE_JSON = re.compile(r"(?:^|/)hil/releases/[^/]+\.json(?:\.example)?$")
 _KAT_LABEL = re.compile(r"\bKAT\b|known[- ]?answer|test[- ]?vector|test[- ]?only|test key", re.IGNORECASE)
-_KAT_FILES = frozenset(
-    {
-        "tests/test_crypto_vectors.c",
-        "tests/test_security.c",
-        "tools/redteam/redteam_harness.c",
-    }
-)
-
-
 def _is_kat_location(norm: str, lines: list[str], line_no: int) -> bool:
-    """Allow hex only in a known vector file or beside a KAT/test-vector label."""
+    """Allow hex only in vector files or beside an explicit KAT/test label.
+
+    Allowlisting whole source files would let a real 64-hex credential past
+    the scanner; the label must travel with the value.
+    """
     if norm.startswith("tests/vectors/") and norm.endswith(".hex"):
-        return True
-    if norm in _KAT_FILES:
         return True
     for index in (line_no - 2, line_no - 1, line_no):  # 1-based line_no
         if 0 <= index < len(lines) and _KAT_LABEL.search(lines[index]):
