@@ -312,6 +312,17 @@ class BoardTest(unittest.TestCase):
                 handle.update()
         self.assertIn("cases · 1/2", stream.getvalue())
 
+    def test_row_progress_numeric_update_sets_counter(self):
+        stream = io.StringIO()
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(13, ["lep"]) as board:
+                handle = RowUI(board, 0, ui).progress(13, "cases")
+                handle.update(5)
+        text = stream.getvalue()
+        self.assertIn("5/13", text)
+        self.assertNotIn("0/13", text)
+
     def test_ui_ok_writes_to_injected_stream(self):
         stream = io.StringIO()
         captured = io.StringIO()

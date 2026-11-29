@@ -354,9 +354,12 @@ class _RowHandle:
         self.current = 0
         self.json = bool(board.ui.json)
 
-    def update(self, text: str | None = None) -> None:
+    def update(self, text: str | int | None = None) -> None:
         if text is None:
             self.current += 1
+        elif isinstance(text, int):
+            # Match _Progress.update(n): an explicit number sets the counter.
+            self.current = min(max(int(text), 0), self.total)
         else:
             self.text = str(text)
         detail = self.text
