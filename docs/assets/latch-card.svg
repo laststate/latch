@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="latch-title latch-desc">
+  <title id="latch-title">Latch</title>
+  <desc id="latch-desc">A hard fault becomes a retained snapshot, survives reboot in a persistent spool, then leaves as a Latch Envelope Protocol v1 envelope through your transport.</desc>
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6D4AFF"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="360" rx="20" fill="#070707"/>
+  <rect x=".5" y=".5" width="1199" height="359" rx="19.5" fill="none" stroke="#1F1F1F"/>
+
+  <g fill="#8B8B8B" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="14" letter-spacing="3">
+    <text x="64" y="74">LAST STATE / LATCH</text>
+    <text x="534" y="74">CAPTURE PATH</text>
+  </g>
+
+  <text x="64" y="164" fill="#F5F5F5" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="80" font-weight="700" letter-spacing="-3">Latch</text>
+  <rect x="66" y="184" width="56" height="3" rx="1.5" fill="url(#accent)"/>
+  <text x="64" y="224" fill="#E8E8E8" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="26" font-weight="600">Crash evidence that</text>
+  <text x="64" y="256" fill="#E8E8E8" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="26" font-weight="600">survives reboot</text>
+  <text x="64" y="288" fill="#8B8B8B" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="16">Heap-free C11. Bounded state. Your transport.</text>
+  <text x="64" y="330" fill="#6F6F6F" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="14" letter-spacing="1">C11  /  LEP v1  /  Apache-2.0</text>
+
+  <line x1="460" y1="56" x2="460" y2="304" stroke="#1F1F1F"/>
+
+  <line x1="534" y1="200" x2="1094" y2="200" stroke="#2E2E2E" stroke-width="1.5"/>
+
+  <g fill="#070707" stroke="#3A3A3A" stroke-width="1.5">
+    <circle cx="534" cy="200" r="9"/>
+    <circle cx="674" cy="200" r="9"/>
+    <circle cx="814" cy="200" r="9"/>
+    <circle cx="954" cy="200" r="9"/>
+    <circle cx="1094" cy="200" r="9"/>
+  </g>
+  <circle cx="954" cy="200" r="9" fill="#070707" stroke="url(#accent)" stroke-width="2.5"/>
+  <g fill="#F5F5F5">
+    <circle cx="534" cy="200" r="3"/>
+    <circle cx="674" cy="200" r="3"/>
+    <circle cx="814" cy="200" r="3"/>
+    <circle cx="954" cy="200" r="3" fill="#A78BFA"/>
+    <circle cx="1094" cy="200" r="3"/>
+  </g>
+
+  <g fill="#E8E8E8" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="15" letter-spacing="1.5" text-anchor="middle">
+    <text x="534" y="168">FAULT</text>
+    <text x="674" y="168">RETAIN</text>
+    <text x="814" y="168">REBOOT</text>
+    <text x="954" y="168" fill="#C4B5FD">SPOOL</text>
+    <text x="1094" y="168">SEND</text>
+  </g>
+  <g fill="#8B8B8B" font-family="system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="14" text-anchor="middle">
+    <text x="534" y="234">ISR-safe capture</text>
+    <text x="674" y="234">bounded snapshot</text>
+    <text x="814" y="234">power cycle</text>
+    <text x="954" y="234">CRC + retry state</text>
+    <text x="1094" y="234">your transport</text>
+  </g>
+
+  <path d="M674 262 V272 H954 V262" fill="none" stroke="#4C3A8F" stroke-width="1.5"/>
+  <text x="814" y="294" fill="#8B7BB8" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" letter-spacing="1" text-anchor="middle">SURVIVES RESET</text>
+</svg>

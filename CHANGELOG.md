@@ -5,8 +5,18 @@ All notable changes to Latch — embedded failure-capture runtime.
 ## [Unreleased]
 
 ### Added
-- **Power-fail seal (Last-Microjoule commit)** — NMI-safe `ls_powerfail_seal()` freezes a fixed retained record plus VBAT backup-RAM mirror; `ls_boot()` promotes it as an `EMERGENCY` reset event with additive LEP TLV 23 (`POWERFAIL_SEAL`); torn writes ignored, clear-after-append preserved. Host-tested; HIL brownout rig not yet run (`not hardware-tested`).
+- **Power-fail seal (Last-Microjoule commit)** - NMI-safe `ls_powerfail_seal()` freezes a fixed retained record plus VBAT backup-RAM mirror; `ls_boot()` promotes it as an `EMERGENCY` reset event with additive LEP TLV 23 (`POWERFAIL_SEAL`); torn writes ignored, clear-after-append preserved. Host-tested; HIL brownout rig not yet run (`not hardware-tested`).
 - **Red-team simulation suite** - `python tools/redteam/run_all.py --json` runs whole-project checks and deterministic host-model attack scenarios, writes `report.json`/`report.md`, and runs in Ubuntu + Windows MSVC CI with artifacts on failure; hardware-like results remain `not hardware-tested`.
+
+### Changed
+- `docs/BILLING_REALTIME.md` and `include/laststate/billing.h` now state plainly that there is no gateway-to-device wire format for the entitlement tier, that the per-plan buffer caps are a static on-device policy table rather than an entitlement-driven limit, and that they do not resize Latch's spool (`LS_SPOOL_MAX_RECORDS` stays compile-time).
+- Clarified the crypto provider contract: `plaintext == NULL` is a supported verify-only mode, and a provider that cannot implement it must return `LS_ENOTSUP`. Clarified in the Rust crate docs that `Envelope::parse()` checks structure and CRCs only, never HMAC or AEAD tags.
+
+### Fixed
+- Added the missing `src/laststate/billing.h` shim so `laststate/billing.h` resolves in the Arduino (`-I lib/latch/src`) and ESP-IDF component layouts, matching every other public header.
+- `ls_envelope_visit_secure()` and `ls_envelope_visit_secure_replay()` now reject a NULL workspace with `LS_EINVAL` instead of dereferencing it after authenticating an encrypted envelope. Verify-only callers should continue to use `ls_envelope_decrypt_payload()` or `ls_envelope_verify_auth()`.
+- Power-fail promotion no longer copies the CFSR status register into the event's `fault_address`; the sealed record carries no fault address, so it now reports zero.
+- Spool configuration with `LS_MAX_EVENT_SIZE > UINT16_MAX` now fails the build instead of silently truncating the 16-bit on-disk record length.
 
 ## [1.0.0-rc.2] - 2026-08-19
 
