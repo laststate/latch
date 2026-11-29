@@ -19,7 +19,10 @@ from pathlib import Path
 
 
 def run(command: list[str]) -> None:
-    subprocess.run(command, check=True)
+    completed = subprocess.run(command, text=True, capture_output=True)
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "no output")[:1200]
+        raise SystemExit("PACKAGE_CMAKE_ERROR: " + detail.replace("\n", " | "))
 
 
 def main() -> int:
