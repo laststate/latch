@@ -820,11 +820,12 @@ class _TTY(io.StringIO):
 class BoardRenderTest(unittest.TestCase):
     def test_stream_board_leaves_no_stale_text(self):
         stream = _TTY()
-        ui = UI(stream=stream, force_render=True)
-        with ui.board(1, ["lep"]) as board:
-            board.result(0, "x" * 120)
-            board.result(0, "short")
-            board.finish(0, "PASS", "short")
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(1, ["lep"]) as board:
+                board.result(0, "x" * 120)
+                board.result(0, "short")
+                board.finish(0, "PASS", "short")
         text = stream.getvalue()
         self.assertNotIn("\x1b[1A", text)
         self.assertNotIn("\x1b[2K", text)
@@ -833,14 +834,16 @@ class BoardRenderTest(unittest.TestCase):
 
     def test_board_redraws_while_stage_is_silent(self):
         stream = _TTY()
-        ui = UI(stream=stream, force_render=True)
-        with ui.board(1, ["check"]) as board:
-            board.start(0)
-            time.sleep(0.30)
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(1, ["check"]) as board:
+                board.start(0)
+                time.sleep(0.30)
         self.assertGreater(stream.getvalue().count("\r"), 2)
 
     def test_detail_is_clipped_to_terminal_width(self):
-        with mock.patch("tools.redteam.ui.shutil.get_terminal_size",
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}), \
+             mock.patch("tools.redteam.ui.shutil.get_terminal_size",
                         return_value=os.terminal_size((60, 24))):
             stream = _TTY()
             ui = UI(stream=stream, force_render=True)
