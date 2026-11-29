@@ -9,6 +9,7 @@
 import contextlib
 import io
 import os
+import pathlib
 import sys
 import tempfile
 import unittest
@@ -233,6 +234,33 @@ class OrchestratorTest(unittest.TestCase):
         self.assertTrue(payload["not_hardware_tested"])
         self.assertEqual(payload["summary"]["skip"], 1)
         self.assertEqual(payload["summary"]["pass"], 0)
+
+    def test_build_dir_is_derived_from_harness_location(self):
+        from .run_all import _build_dir_from_harness
+
+        with tempfile.TemporaryDirectory() as directory:
+            tree = pathlib.Path(directory) / "build" / "redteam"
+            harness_dir = tree / "Debug"
+            harness_dir.mkdir(parents=True)
+            harness = harness_dir / "redteam-harness.exe"
+            harness.write_bytes(b"")
+            (tree / "CMakeCache.txt").write_text("", encoding="utf-8")
+            self.assertEqual(pathlib.Path(_build_dir_from_harness(str(harness))), tree.resolve())
+
+    def test_harness_outside_build_tree_is_not_assumed(self):
+        from .run_all import _NO_TREE, _build_dir_from_harness
+
+        with tempfile.TemporaryDirectory() as directory:
+            harness = pathlib.Path(directory) / "redteam-harness"
+            harness.write_bytes(b"")
+            self.assertEqual(_build_dir_from_harness(str(harness)), _NO_TREE)
+
+    def test_payload_records_derived_build_dir_and_harness(self):
+        from .run_all import _with_disclaimer
+
+        payload = _with_disclaimer({}, build_dir="build/redteam", harness="/tmp/redteam-harness")
+        self.assertEqual(payload["build_dir"], "build/redteam")
+        self.assertEqual(payload["harness"], "/tmp/redteam-harness")
 
 
 class HygieneScanTest(unittest.TestCase):

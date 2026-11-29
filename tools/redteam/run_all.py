@@ -34,6 +34,7 @@ REPORT_MD = pathlib.Path(__file__).with_name("report.md")
 
 _PRESET_BUILD = "build/host-debug"
 _FALLBACK_BUILD = "build/redteam"
+_NO_TREE = "no CMake build tree containing the harness"
 _DETAIL_LIMIT = 240
 _HARNESS_MODULES = (
     ("lep", sim_lep),
@@ -45,11 +46,33 @@ _HARNESS_MODULES = (
 _STAGE_COUNT = len(_HARNESS_MODULES) + 2  # whole-project check + fault models
 
 
-def _with_disclaimer(payload: dict) -> dict:
-    """Add the global hardware disclaimer to a report payload."""
+def _with_disclaimer(payload: dict, *, build_dir: str | None = None,
+                     harness: str | None = None) -> dict:
+    """Add the global hardware disclaimer and build provenance to a payload."""
     result = dict(payload)
     result["not_hardware_tested"] = True
+    if build_dir is not None:
+        result["build_dir"] = build_dir
+    if harness is not None:
+        result["harness"] = harness
     return result
+
+
+def _build_dir_from_harness(harness: str) -> str:
+    """Walk up from a harness to the CMake build tree that produced it.
+
+    Both single-config (harness at the tree root) and multi-config (harness in
+    Debug/) layouts are supported. A harness outside any build tree yields a
+    non-existent sentinel so fault scenarios SKIP instead of guessing a tree.
+    """
+    path = pathlib.Path(harness).resolve()
+    for parent in (path.parent, *path.parents):
+        if (parent / "CMakeCache.txt").is_file() or (parent / "CTestTestfile.cmake").is_file():
+            try:
+                return parent.relative_to(_ROOT).as_posix()
+            except ValueError:
+                return str(parent)
+    return _NO_TREE
 
 
 def _failure_text(text: str, default: str) -> str:
@@ -152,34 +175,38 @@ def _build_harness(preset_ok: bool, ninja_dir: str | None, timeout_s: float) -> 
 
 
 def _prepare(explicit: str | None, timeout_s: float) -> tuple[str | None, str, str]:
-    """Return (harness path, fault build dir, SKIP reason)."""
+    """Return (harness path, fault build dir, SKIP reason).
+
+    The fault build dir is always derived from the harness actually used, so
+    harness scenarios and fault models cannot come from different trees.
+    """
     if explicit:
         path = find_harness(explicit)
         if path:
-            return path, _FALLBACK_BUILD, ""
+            return path, _build_dir_from_harness(path), ""
         return None, _FALLBACK_BUILD, f"explicit harness not found: {explicit}; not hardware-tested"
 
     preset_ok, preset_note = _try_preset(timeout_s)
-    build_dir = _PRESET_BUILD if preset_ok else _FALLBACK_BUILD
+    default_dir = _PRESET_BUILD if preset_ok else _FALLBACK_BUILD
     harness = find_harness()
     if harness:
-        return harness, build_dir, ""
+        return harness, _build_dir_from_harness(harness), ""
 
     probe = _probe_toolchain()
     if probe is None:
         reason = f"harness unavailable: {preset_note}; VS BuildTools and bundled Ninja not found"
-        return None, build_dir, reason + "; not hardware-tested"
+        return None, default_dir, reason + "; not hardware-tested"
 
     label, ninja_dir = probe
     error = _build_harness(preset_ok, ninja_dir, timeout_s)
     harness = (find_harness(os.path.join(_PRESET_BUILD, "redteam-harness")) if preset_ok
                else find_harness())
     if harness:
-        return harness, build_dir, ""
+        return harness, _build_dir_from_harness(harness), ""
     reason = f"harness unavailable: {preset_note}; {label} could not build it"
     if error:
         reason += f": {error}"
-    return None, build_dir, reason + "; not hardware-tested"
+    return None, default_dir, reason + "; not hardware-tested"
 
 
 def _apply_skip_reason(results, reason: str):
@@ -191,11 +218,11 @@ def _apply_skip_reason(results, reason: str):
     return results
 
 
-def _write_reports(results) -> dict:
+def _write_reports(results, *, build_dir: str, harness: str | None) -> dict:
     """Write report.json/report.md and return the augmented JSON payload."""
     write_report(results, str(REPORT_JSON), str(REPORT_MD))
     payload = json.loads(REPORT_JSON.read_text(encoding="utf-8"))
-    payload = _with_disclaimer(payload)
+    payload = _with_disclaimer(payload, build_dir=build_dir, harness=harness)
     REPORT_JSON.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                            encoding="utf-8")
     return payload
@@ -224,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
         progress.update()
 
     counts = summary(results)
-    payload = _write_reports(results)
+    payload = _write_reports(results, build_dir=build_dir, harness=harness)
     if args.json:  # stdout is exactly one JSON object; UI.finish would pollute it
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
