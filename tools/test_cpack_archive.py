@@ -52,7 +52,7 @@ def main() -> int:
                 "laststate-latch-targets-*.cmake"))
         imported_config = ""
         if config_files:
-            imported_config = config_files[0].name.split("targets-", 1)[1].removesuffix(".cmake").upper()
+            imported_config = config_files[0].name.split("targets-", 1)[1].removesuffix(".cmake").capitalize()
         # Accept whatever config the exporter wrote (Debug, Release or none).
         config_map = "DEBUG;RELEASE;RELWITHDEBINFO;MINSIZEREL;NONE"
         cmake_argv = ["cmake", "-S", str(args.consumer.resolve()), "-B", str(build),

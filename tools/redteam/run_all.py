@@ -92,7 +92,8 @@ def _configure_build(timeout_s: float) -> str:
     # Deliberately no -G: a clean Linux CI host uses CMake's default generator;
     # an existing Windows tree keeps its Visual Studio generator.
     argv = ["cmake", "-S", ".", "-B", _BUILD_DIR,
-            "-DLS_BUILD_REDTEAM=ON", "-DLS_BUILD_TESTS=ON"]
+            "-DLS_BUILD_REDTEAM=ON", "-DLS_BUILD_TESTS=ON",
+            "-DCMAKE_BUILD_TYPE=Debug"]
     command = run_cmd(argv, cwd=_ROOT, timeout_s=timeout_s)
     if command.timed_out:
         return f"build/redteam configure timed out after {timeout_s:g}s"

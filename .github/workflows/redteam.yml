@@ -23,7 +23,7 @@ jobs:
           python-version: '3.13'
       - name: Build project and fault-test models
         run: |
-          cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON
+          cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
           cmake --build build/redteam --parallel
       - name: Run red-team simulations
         run: python tools/redteam/run_all.py --json --timeout 300
@@ -74,7 +74,7 @@ jobs:
       - name: Build project and fault-test models (MSVC)
         shell: pwsh
         run: |
-          cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON
+          cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
           cmake --build build/redteam --config Debug --parallel
       - name: Run red-team simulations (MSVC)
         run: python tools/redteam/run_all.py --json --timeout 300
