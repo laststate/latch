@@ -7,7 +7,7 @@
 // inputs and prints exactly one `RESULT <TOKEN>` line on stdout.
 //
 // Usage: redteam-harness
-//   <lep|lep-null|crypto|replay|storage|transport> <input-file>
+//   <lep|lep-null|crypto|crypto-kat|replay|storage|transport> <input-file>
 //
 // Input formats (all capped at LS_MAX_EVENT_SIZE bytes):
 //   lep       binary LEP envelope (validation + secure TLV visits)
@@ -15,6 +15,8 @@
 //             NULL workspace with LS_EINVAL before any decryption
 //   crypto    binary LEP envelope, authenticated/encrypted with the fixed
 //             TEST-ONLY known-answer key below
+//   crypto-kat ASCII case name; the harness builds the envelope in C from the
+//             TEST-ONLY key below so no key material crosses into Python
 //   replay    ASCII decimal sequence numbers separated by spaces, commas or
 //             newlines; a duplicate or out-of-window sequence is rejected
 //   storage   one ASCII fault-stage digit ('0' none, '1' spool.before_header,
@@ -189,6 +191,169 @@ static ls_result_t run_crypto(const uint8_t *data, size_t length) {
     return result;
 }
 
+/* TEST-ONLY KAT path. Python sends only an ASCII case name; the fixed key and
+ * every envelope byte stay in this translation unit. No fallback material. */
+#define REDTEAM_CASE_NAME_MAX 64u
+
+static uint8_t crypto_envelope[LS_MAX_EVENT_SIZE];
+static uint8_t crypto_workspace[LS_MAX_EVENT_SIZE];
+
+static ls_result_t load_kat_key(void) {
+    uint8_t key[LS_SECURITY_KEY_SIZE];
+    load_test_only_key(key);
+    ls_result_t result = ls_security_set_key(key, sizeof key);
+    ls_secure_zero(key, sizeof key);
+    return result;
+}
+
+static ls_result_t set_kat_policy(ls_security_algorithm_t algorithm, bool allow_legacy_hmac) {
+    ls_security_policy_t policy = {
+        .algorithm = algorithm,
+        .key_id = 1u,
+        .reject_plaintext = true,
+        .allow_legacy_hmac = allow_legacy_hmac,
+    };
+    return ls_security_set_policy(&policy);
+}
+
+/* Deterministic nonce provider: always the same 24 bytes. The second encode in
+ * the nonce-reuse case must therefore be rejected before any tag is produced. */
+static ls_result_t fixed_random(void *context, uint8_t *output, size_t length) {
+    (void)context;
+    if (!output) {
+        return length == 0u ? LS_OK : LS_EINVAL;
+    }
+    for (size_t index = 0u; index < length; ++index) {
+        output[index] = (uint8_t)(0xA0u + index);
+    }
+    return LS_OK;
+}
+
+static uint32_t read_u32(const uint8_t *data) {
+    return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) |
+           ((uint32_t)data[3] << 24);
+}
+
+static void write_u32(uint8_t *data, uint32_t value) {
+    data[0] = (uint8_t)value;
+    data[1] = (uint8_t)(value >> 8);
+    data[2] = (uint8_t)(value >> 16);
+    data[3] = (uint8_t)(value >> 24);
+}
+
+static ls_result_t build_kat_envelope(size_t *length, uint32_t sequence) {
+    ls_event_t event = {0};
+    event.type = LS_EVENT_ERROR;
+    event.priority = LS_PRIORITY_ERROR;
+    event.timestamp_ms = 1u;
+    event.domain = "redteam";
+    event.code = 7;
+    event.severity = LS_SEVERITY_ERROR;
+    event.message = "kat";
+    event.capture_level = LS_CAPTURE_METADATA;
+    return ls_envelope_encode(&event, crypto_envelope, sizeof crypto_envelope, sequence, length);
+}
+
+static ls_result_t run_crypto_kat(const uint8_t *data, size_t length) {
+    if (length == 0u || length >= REDTEAM_CASE_NAME_MAX) {
+        return LS_EINVAL;
+    }
+    char name[REDTEAM_CASE_NAME_MAX];
+    memcpy(name, data, length);
+    name[length] = '\0';
+
+    ls_result_t result = init_runtime();
+    if (result != LS_OK) {
+        return result;
+    }
+    ls_security_set_random_provider(fixed_random, NULL);
+
+    /* Plaintext is encoded with no key, then the default policy (which rejects
+     * plaintext) is armed before the secure visit. */
+    if (strcmp(name, "plaintext") == 0) {
+        size_t envelope_length = 0u;
+        result = build_kat_envelope(&envelope_length, 42u);
+        if (result != LS_OK) {
+            return result;
+        }
+        result = load_kat_key();
+        if (result != LS_OK) {
+            return result;
+        }
+        size_t visits = 0u;
+        result = ls_envelope_visit_secure(crypto_envelope, envelope_length, crypto_workspace,
+                                          sizeof crypto_workspace, count_tlv, &visits);
+        ls_security_clear_key();
+        ls_secure_zero(crypto_workspace, sizeof crypto_workspace);
+        return result;
+    }
+
+    bool legacy = strcmp(name, "legacy-hmac") == 0 || strcmp(name, "legacy-hmac-tampered") == 0;
+    result = set_kat_policy(legacy ? LS_SECURITY_HMAC_SHA256 : LS_SECURITY_XCHACHA20_POLY1305,
+                            legacy);
+    if (result != LS_OK) {
+        return result;
+    }
+    result = load_kat_key();
+    if (result != LS_OK) {
+        return result;
+    }
+
+    if (strcmp(name, "nonce-reuse") == 0) {
+        size_t first_length = 0u;
+        result = build_kat_envelope(&first_length, 1u);
+        if (result == LS_OK) {
+            size_t second_length = 0u;
+            result = build_kat_envelope(&second_length, 2u);
+        }
+        ls_security_clear_key();
+        return result;
+    }
+
+    size_t envelope_length = 0u;
+    result = build_kat_envelope(&envelope_length, 1u);
+    if (result != LS_OK) {
+        ls_security_clear_key();
+        return result;
+    }
+
+    if (strcmp(name, "tag-flip") == 0 || strcmp(name, "legacy-hmac-tampered") == 0) {
+        if (envelope_length == 0u) {
+            ls_security_clear_key();
+            return LS_ECORRUPT;
+        }
+        crypto_envelope[envelope_length - 1u] ^= 1u;
+    } else if (strcmp(name, "wrong-key-id") == 0) {
+        size_t metadata_size = LS_LEP_HEADER_SIZE + LS_ENVELOPE_SECURITY_METADATA_SIZE;
+        if (envelope_length < metadata_size + 4u + LS_AEAD_TAG_SIZE) {
+            ls_security_clear_key();
+            return LS_ECORRUPT;
+        }
+        uint32_t payload_length = read_u32(crypto_envelope + 16u);
+        size_t crc_offset = metadata_size + payload_length;
+        if (crc_offset > envelope_length - 4u) {
+            ls_security_clear_key();
+            return LS_ECORRUPT;
+        }
+        crypto_envelope[LS_LEP_HEADER_SIZE + LS_XCHACHA20_NONCE_SIZE] ^= 1u;
+        write_u32(crypto_envelope + crc_offset,
+                  ls_crc32(crypto_envelope + LS_LEP_HEADER_SIZE,
+                           LS_ENVELOPE_SECURITY_METADATA_SIZE + payload_length));
+    } else if (strcmp(name, "verify-only") != 0 && strcmp(name, "legacy-hmac") != 0) {
+        ls_security_clear_key();
+        return LS_EINVAL;
+    }
+
+    result = ls_envelope_verify_auth(crypto_envelope, envelope_length);
+    if (result == LS_OK && strcmp(name, "verify-only") == 0) {
+        size_t plaintext_length = 0u;
+        result = ls_envelope_decrypt_payload(crypto_envelope, envelope_length, NULL, 0u,
+                                             &plaintext_length);
+    }
+    ls_security_clear_key();
+    return result;
+}
+
 static bool replay_separator(uint8_t character) {
     return character == (uint8_t)' ' || character == (uint8_t)'\t' ||
            character == (uint8_t)'\r' || character == (uint8_t)'\n' ||
@@ -332,15 +497,16 @@ static ls_result_t run_transport(const uint8_t *data, size_t length) {
 
 static bool known_subcommand(const char *name) {
     return strcmp(name, "lep") == 0 || strcmp(name, "lep-null") == 0 ||
-           strcmp(name, "crypto") == 0 || strcmp(name, "replay") == 0 ||
-           strcmp(name, "storage") == 0 || strcmp(name, "transport") == 0;
+           strcmp(name, "crypto") == 0 || strcmp(name, "crypto-kat") == 0 ||
+           strcmp(name, "replay") == 0 || strcmp(name, "storage") == 0 ||
+           strcmp(name, "transport") == 0;
 }
 
 int main(int argc, char **argv) {
     if (argc != 3) {
         fprintf(stderr,
                 "usage: redteam-harness "
-                "<lep|lep-null|crypto|replay|storage|transport> <input-file>\n");
+                "<lep|lep-null|crypto|crypto-kat|replay|storage|transport> <input-file>\n");
         return 2;
     }
     /* Reject an unknown subcommand before touching the input file so a bad
@@ -359,6 +525,8 @@ int main(int argc, char **argv) {
             result = run_lep_null(input, length);
         } else if (strcmp(argv[1], "crypto") == 0) {
             result = run_crypto(input, length);
+        } else if (strcmp(argv[1], "crypto-kat") == 0) {
+            result = run_crypto_kat(input, length);
         } else if (strcmp(argv[1], "replay") == 0) {
             result = run_replay(input, length);
         } else if (strcmp(argv[1], "storage") == 0) {

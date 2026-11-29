@@ -15,7 +15,9 @@ import unittest
 
 from .report import Result, summary
 from .runner import run_cmd
+from .sim_crypto import classify_crypto
 from .sim_lep import classify_lep, encrypted_envelope, find_harness
+from .sim_replay import classify_replay
 from .ui import UI
 
 
@@ -40,6 +42,60 @@ class CoreTest(unittest.TestCase):
     def test_lep_rejects_bad_magic(self):
         case = classify_lep(b"XXXX" + b"\0" * 32)
         self.assertIn(case.expected, {"EINVAL", "EAUTH", "ECORRUPT"})
+
+    def test_crypto_tampered_tag_is_eauth(self):
+        self.assertEqual(classify_crypto("tag-flip").expected, "EAUTH")
+
+    def test_replay_duplicate_is_eauth(self):
+        self.assertEqual(classify_replay("duplicate").expected, "EAUTH")
+
+    def test_crypto_expectations_cover_all_cases(self):
+        expected = {name: classify_crypto(name).expected for name in (
+            "verify-only", "tag-flip", "wrong-key-id", "nonce-reuse",
+            "legacy-hmac", "legacy-hmac-tampered", "plaintext",
+        )}
+        self.assertEqual(expected, {
+            "verify-only": "OK",
+            "tag-flip": "EAUTH",
+            "wrong-key-id": "EAUTH",
+            "nonce-reuse": "EAUTH",
+            "legacy-hmac": "OK",
+            "legacy-hmac-tampered": "EAUTH",
+            "plaintext": "EAUTH",
+        })
+
+    def test_replay_expectations_cover_all_cases(self):
+        expected = {name: classify_replay(name).expected for name in (
+            "fresh", "duplicate", "out-of-order", "wraparound",
+        )}
+        self.assertEqual(expected, {
+            "fresh": "OK", "duplicate": "EAUTH", "out-of-order": "EAUTH", "wraparound": "OK",
+        })
+
+    def _run_harness_mode(self, mode, data):
+        path = find_harness(os.environ.get("LATCH_REDTEAM_HARNESS"))
+        if path is None:
+            self.skipTest("harness not built")
+        with tempfile.TemporaryDirectory() as directory:
+            input_path = os.path.join(directory, "case.txt")
+            with open(input_path, "wb") as stream:
+                stream.write(data)
+            return run_cmd([path, mode, input_path], timeout_s=10)
+
+    def test_harness_crypto_kat_verify_only_is_ok(self):
+        r = self._run_harness_mode("crypto-kat", b"verify-only")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT OK", r.stdout)
+
+    def test_harness_crypto_kat_tag_flip_is_eauth(self):
+        r = self._run_harness_mode("crypto-kat", b"tag-flip")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT EAUTH", r.stdout)
+
+    def test_harness_replay_duplicate_is_eauth(self):
+        r = self._run_harness_mode("replay", b"5 5")
+        self.assertEqual(r.rc, 0, r.stderr)
+        self.assertIn("RESULT EAUTH", r.stdout)
 
     def test_harness_rejects_null_workspace_on_encrypted_envelope(self):
         path = find_harness(os.environ.get("LATCH_REDTEAM_HARNESS"))
