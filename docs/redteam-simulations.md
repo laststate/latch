@@ -92,14 +92,17 @@ reports are written, so `report.json` and `report.md` do not change shape. An
 exception in one stage is recorded as a `FAIL` for that stage and does not hide
 its siblings.
 
-While a stage runs, an interactive terminal shows one reserved row per stage,
-labelled `<stage>-worker` (for example `lep-worker`). Each row shows a Braille
-spinner frame, the current case detail and counter, elapsed time and an `ETA`
-estimate; when the stage ends the row finishes with `◆` for `PASS`, `✗` for
-`FAIL` or `⊘` for `SKIP`. The worker labels are a **visual metaphor: they are
-not AI subagents**. They are Python threads running the same deterministic
-host-model code as a single-worker run; no model, agent or external service is
-involved, and no scenario gains authority from the animation.
+While stages run, an interactive terminal keeps one live status line with a
+Braille spinner frame, how many workers finished, each active worker's case
+counter, elapsed time and an `ETA` estimate. The line is rewritten with a bare
+carriage return — it never moves the cursor up, erases a line, or saves/restores
+it, so it also works in legacy Windows consoles. When a stage finishes, its row
+is appended as a permanent line labelled `<stage>-worker` (for example
+`lep-worker`), ending with `◆` for `PASS`, `✗` for `FAIL` or `⊘` for `SKIP`.
+The worker labels are a **visual metaphor: they are not AI subagents**. They
+are Python threads running the same deterministic host-model code as a
+single-worker run; no model, agent or external service is involved, and no
+scenario gains authority from the animation.
 
 The counter is the number of scenario result lines observed so far, not the
 number of worker rows. When a stage publishes an expected scenario count (from
@@ -114,10 +117,10 @@ other fractions in a detail are not.
 remains exactly one JSON object, and under `--quiet`, which prints only the
 final result line.
 
-Output is deliberately benign when nobody is watching: cursor save/restore and
-in-place redraw happen only on an interactive TTY with animation enabled.
-Non-TTY streams (pipes, logs, CI) receive one plain final line per worker row
-instead of control codes. `--json`, `--quiet`, `--no-color`, `CI` and `NO_COLOR`
+Output is deliberately benign when nobody is watching: only the `\r` live
+status line is ever redrawn, and only on an interactive TTY with animation
+enabled. Non-TTY streams (pipes, logs, CI) receive one plain final line per
+worker without control codes. `--json`, `--quiet`, `--no-color`, `CI` and `NO_COLOR`
 all suppress animation and ANSI colour; `--json` additionally suppresses the
 header, worker board and final summary so its single JSON object is unmodified.
 These presentation choices do not affect exit codes or status semantics.

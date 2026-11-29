@@ -295,7 +295,7 @@ class BoardTest(unittest.TestCase):
         self.assertNotIn("\x1b[", plain.getvalue())
         self.assertIn("Crash evidence that survives reboot", plain.getvalue())
 
-    def test_interactive_board_uses_cursor_up_and_final_marks(self):
+    def test_interactive_board_appends_permanent_final_marks(self):
         stream = io.StringIO()
         with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
             ui = UI(stream=stream, force_render=True)
@@ -306,7 +306,8 @@ class BoardTest(unittest.TestCase):
                 board.finish(1, "FAIL", "case 3/13: no")
         text = stream.getvalue()
         self.assertIn("\r", text)
-        self.assertIn("\x1b[2A", text)
+        self.assertNotIn("\x1b[2A", text)
+        self.assertNotIn("\x1b[2K", text)
         self.assertIn("◆", text)
         self.assertIn("✗", text)
         self.assertIn("3/13", text)
@@ -375,20 +376,22 @@ class BoardTest(unittest.TestCase):
         self.assertIn("ETA --", text)
         self.assertNotIn("ETA 0", text)
 
-    def test_ansi_colours_do_not_inflate_redraw_width(self):
+    def test_live_status_stays_within_terminal_width(self):
         stream = io.StringIO()
         with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
             ui = UI(stream=stream, force_render=True)
             with ui.board(2, ["short", "long"]) as board:
                 board.update(0, "x")
                 board.update(1, "y" * 60)
-        draw = stream.getvalue().rsplit("\x1b[2A", 1)[-1]
-        widths = []
-        for segment in draw.split("\r")[1:]:
-            segment = segment.split("\x1b[1B", 1)[0]
-            widths.append(len(_ANSI_RE.sub("", segment)))
-        self.assertEqual(len(widths), 2)
-        self.assertEqual(widths[0], widths[1])
+                board.finish(0, "PASS", "ok")
+                board.finish(1, "PASS", "fine")
+        text = stream.getvalue()
+        self.assertNotIn("\x1b[1A", text)
+        self.assertNotIn("\x1b[2K", text)
+        visible = [_ANSI_RE.sub("", line) for line in text.splitlines()]
+        live = [line for line in visible if "workers" in line]
+        self.assertTrue(live)
+        self.assertLessEqual(max(len(line) for line in live), 99)
 
     def test_unexpected_finish_status_uses_neutral_mark(self):
         stream = io.StringIO()
@@ -789,16 +792,18 @@ class _TTY(io.StringIO):
 
 
 class BoardRenderTest(unittest.TestCase):
-    def test_row_redraw_erases_stale_text(self):
+    def test_stream_board_leaves_no_stale_text(self):
         stream = _TTY()
         ui = UI(stream=stream, force_render=True)
         with ui.board(1, ["lep"]) as board:
             board.result(0, "x" * 120)
             board.result(0, "short")
+            board.finish(0, "PASS", "short")
         text = stream.getvalue()
-        self.assertIn("\x1b[2K", text)
-        last = text.rsplit("\x1b[1A", 1)[-1]
-        self.assertNotIn("x" * 20, last)
+        self.assertNotIn("\x1b[1A", text)
+        self.assertNotIn("\x1b[2K", text)
+        self.assertNotIn("x" * 20, text)
+        self.assertIn("short", text)
 
     def test_board_redraws_while_stage_is_silent(self):
         stream = _TTY()

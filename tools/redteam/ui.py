@@ -246,13 +246,18 @@ class _Board:
         self._closed = False
         self._stop = None
         self._ticker = None
+        self._live_width = 0
+        self._printed: set[int] = set()
 
     def __enter__(self) -> "_Board":
         with self._lock:
             if self.ui._interactive() and self._rows and not self._drawn:
-                self.ui._write("\n" * len(self._rows))
-                self.ui._flush()
+                # Streaming mode: one live status line with \r, no cursor-up,
+                # no save/restore, no blank lines to reserve. Legacy Windows
+                # consoles handle this everywhere.
                 self._drawn = True
+                self._live_width = 0
+                self._printed: set[int] = set()
         if self._drawn:
             # Keep Braille frames, elapsed time and ETA alive while a stage is
             # busy and emits no log lines; result callbacks alone are too rare.
@@ -301,8 +306,23 @@ class _Board:
             if self.ui._interactive() and self._drawn:
                 self._draw_locked()
 
+    def _clear_live_locked(self) -> None:
+        if self._live_width:
+            self.ui._write("\r" + " " * self._live_width + "\r")
+            self._live_width = 0
+
     def finish(self, index: int, status: str, detail: str) -> None:
-        self._set(index, detail=str(detail), status=str(status).upper(), done=True)
+        with self._lock:
+            if self._closed or not 0 <= index < len(self._rows):
+                return
+            self._rows[index].update(detail=str(detail), status=str(status).upper(), done=True)
+            if self.ui._interactive() and self._drawn:
+                # Completed stages become permanent, append-only lines. Only
+                # the single live status line is ever rewritten with \r.
+                self._clear_live_locked()
+                self.ui._write(self._line(index, self._rows[index], colored=True) + "\n")
+                self.ui._flush()
+                self._printed.add(index)
 
     def close(self) -> None:
         with self._lock:
@@ -319,7 +339,11 @@ class _Board:
             if self.ui.json or self.ui.quiet:
                 return
             if self.ui._interactive() and self._drawn:
-                self._draw_locked()
+                self._clear_live_locked()
+                for index, row in enumerate(self._rows):
+                    if index not in self._printed:
+                        self.ui._write(self._line(index, row, colored=True) + "\n")
+                self.ui._flush()
             else:
                 for line in self._lines_locked():
                     self.ui._write(line + "\n")
@@ -390,26 +414,34 @@ class _Board:
                 for index, row in enumerate(self._rows)]
 
     def _draw_locked(self) -> None:
-        """Step up over the reserved rows, rewrite each in place, step back.
+        """Rewrite ONE live status line with \\r; never move the cursor up.
 
-        DECSC/DECRC (\\x1b7/\\x1b8) are not reliably supported by every Windows
-        terminal; plain cursor-up/down plus carriage return is.
+        Completed stages are appended as permanent lines by finish(). This
+        mode works even in legacy Windows consoles that ignore cursor-up,
+        erase-line or save/restore control sequences.
         """
-        lines = self._lines_locked(colored=True)
-        if not lines:
+        if not self._rows:
             return
-        visible = [_ANSI_RE.sub("", line) for line in lines]
-        width = max(len(text) for text in visible)
-        chunks = [f"\x1b[{len(lines)}A"]
-        for index, line in enumerate(lines):
-            # ANSI escape bytes are not screen columns: pad by visible width,
-            # then erase the remainder so a previous, longer detail cannot
-            # leave stale characters behind the new (shorter) one.
-            chunks.append("\r" + line + " " * (width - len(visible[index])) + "\x1b[2K")
-            if index < len(lines) - 1:
-                chunks.append("\x1b[1B")
-        chunks.append("\x1b[1B")  # back to the line just below the board
-        self.ui._write("".join(chunks))
+        elapsed = max(0.0, time.monotonic() - self._rows[0]["started"])
+        frame = FRAMES[int(elapsed / SPINNER_INTERVAL) % len(FRAMES)]
+        done = sum(1 for row in self._rows if row["done"])
+        parts = [f"{done}/{len(self._rows)} workers"]
+        for index, row in enumerate(self._rows):
+            if row["done"]:
+                continue
+            label = self.labels[index]
+            if not label.endswith("-worker"):
+                label += "-worker"
+            counter = (f"{row['count']}/{row['expected']}" if row["expected"]
+                       else f"{row['count']} done")
+            parts.append(f"{label} {counter}")
+        plain = f"  {frame} " + " · ".join(parts) + f" · {fmt_duration(elapsed * 1000)}"
+        columns = max(20, shutil.get_terminal_size(fallback=(100, 24)).columns - 1)
+        if len(plain) > columns:
+            plain = plain[: columns - 1] + "…"
+        pad = " " * max(0, self._live_width - len(plain))
+        self.ui._write("\r" + plain + pad + "\r")
+        self._live_width = len(plain)
         self.ui._flush()
 
 
