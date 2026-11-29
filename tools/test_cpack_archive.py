@@ -54,7 +54,7 @@ def main() -> int:
         config_map = "DEBUG;RELEASE;RELWITHDEBINFO;MINSIZEREL;NONE"
         cmake_argv = ["cmake", "-S", str(args.consumer.resolve()), "-B", str(build),
                       f"-DCMAKE_PREFIX_PATH={prefix}",
-                      f"-DCMAKE_BUILD_TYPE={imported_config or 'Debug'}"]
+                      f"-DCMAKE_BUILD_TYPE={imported_config}"]
         for requested in ("DEBUG", "RELEASE"):
             cmake_argv.append(f"-DCMAKE_MAP_IMPORTED_CONFIG_{requested}={config_map}")
         run(cmake_argv)

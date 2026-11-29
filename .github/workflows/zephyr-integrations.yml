@@ -38,9 +38,6 @@ jobs:
           app-path: zephyr
           base-path: tests
           toolchains: arm-zephyr-eabi
-      - name: Add mbedTLS session API compat declarations
-        if: matrix.name == 'tls-cellular-socket'
-        run: python3 tools/patch_zephyr_tls_compat.py tests/upstream/zephyr/subsys/net/lib/sockets/sockets_tls.c
       - working-directory: tests
         run: west build -b "${{ matrix.board }}" zephyr -- -DCONF_FILE="${{ matrix.config }}"
   first-capture-sample:
