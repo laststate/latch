@@ -223,6 +223,18 @@ class FaultSimulationTest(unittest.TestCase):
         md = render_fault_report([Result("cortex-m", "PASS", "")])
         self.assertIn("not hardware-tested", md)
 
+    def test_fault_report_disclaimer_has_no_mojibake(self):
+        from .sim_faults import DISCLAIMER, render_fault_report
+
+        md = render_fault_report([Result("rv64", "PASS", "")])
+        self.assertIn("not hardware-tested", md)
+        self.assertIn(DISCLAIMER, md)
+        # U+00D4 U+00C7 U+00F6 ("\u00d4\u00c7\u00f6") is a Mac-Roman
+        # mis-decoding of an em dash; U+FFFD is a replacement character.
+        for marker in ("\u00d4\u00c7\u00f6", "\ufffd"):
+            self.assertNotIn(marker, DISCLAIMER)
+            self.assertNotIn(marker, md)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,7 +30,7 @@ from .runner import MISSING_RC, run_cmd
 from .ui import UI, base_parser
 
 CTEST_REGEX = "cortex-m|riscv64|xtensa|linux-signal"
-DISCLAIMER = "not hardware-tested — host models only"
+DISCLAIMER = "not hardware-tested -- host models only"
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _TEST_LINE = re.compile(r"Test\s+#\d+:\s+(\S+)")
@@ -162,7 +162,7 @@ def render_fault_report(results: list[Result]) -> str:
     lines = [
         "# Host-model fault-frame simulation report",
         "",
-        f"> **{DISCLAIMER}** — fault frames were captured by host CTest models only.",
+        f"> **{DISCLAIMER}** -- fault frames were captured by host CTest models only.",
         "> No flashing, reset, hardware fault injection, serial capture or device access was performed.",
         "",
         f"Generated: {dt.datetime.now(dt.timezone.utc).isoformat()}",
