@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 
+from .check_project import _scan_text, hygiene_scan
 from .report import Result, summary
 from .runner import run_cmd
 from .sim_crypto import classify_crypto
@@ -214,6 +215,32 @@ class CoreTest(unittest.TestCase):
             r = run_cmd([path, "lep", f.name], timeout_s=10)
         self.assertEqual(r.rc, 0)
         self.assertRegex(r.stdout, r"RESULT [A-Z]+")
+
+
+class HygieneScanTest(unittest.TestCase):
+    def test_hygiene_allowlists_pinned_sha_and_kat(self):
+        files = [".github/workflows/osv.yml", "tests/test_crypto_vectors.c"]
+        results = hygiene_scan(files)
+        self.assertTrue(all(r.status == "PASS" for r in results))
+
+    def test_hygiene_flags_real_credential_pattern(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "leak.txt")
+            with open(path, "w", encoding="utf-8") as stream:
+                # Assembled at runtime so the credential shape is not itself
+                # committed to this test-only source file.
+                stream.write('api_key = "' + "AKIA" + "A1B2C3D4E5F6G7H8" + '"\n')
+            results = hygiene_scan([path])
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].status, "FAIL")
+
+    def test_hygiene_allows_only_pinned_sha_in_workflows(self):
+        sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+        pinned = f"      - uses: actions/checkout@{sha} # v7\n"
+        self.assertEqual(_scan_text(".github/workflows/example.yml", pinned), [])
+        unpinned = f"      token: {sha}\n"
+        findings = _scan_text(".github/workflows/example.yml", unpinned)
+        self.assertTrue(any(f.kind == "hex" for f in findings))
 
 
 class FaultSimulationTest(unittest.TestCase):
