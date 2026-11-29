@@ -220,7 +220,8 @@ void ls_cortex_m_enable_configurable_faults(bool secure_fault) {
 #else
     (void)secure_fault;
 #endif
-    REG32W(0xe000ed24u) |= mask; // NOLINT(clang-analyzer-core.FixedAddressDereference) - MMIO
+    // NOLINTNEXTLINE(clang-analyzer-core.FixedAddressDereference) - MMIO register
+    REG32W(0xe000ed24u) |= mask;
 }
 
 void ls_cortex_m_configure_fpu_lazy_stacking(bool enabled) {

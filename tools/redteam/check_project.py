@@ -220,10 +220,12 @@ def _stdout_head(result) -> str:
 def _failure_detail(result) -> str:
     text = result.stderr or result.stdout
     lines = [part.strip() for part in text.splitlines() if part.strip()]
-    # Prefer the actual diagnostic (CMake/gcc "error:") over a trailing
-    # generator summary, so CI failures are actionable from the report.
-    detail = next((line for line in lines if "error" in line.lower()),
-                  lines[-1] if lines else "no output")
+    # Include the diagnostic and its immediate context: CMake writes the
+    # offending target on the following line, which a single-line detail
+    # would hide. Keep the result bounded for JSON/markdown reports.
+    first = next((index for index, line in enumerate(lines)
+                  if "error" in line.lower()), len(lines) - 1 if lines else 0)
+    detail = " | ".join(lines[first: first + 4]) if lines else "no output"
     return f"rc={result.rc}: {detail[:_DETAIL_LIMIT]}"
 
 
