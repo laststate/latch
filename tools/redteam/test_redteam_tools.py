@@ -8,7 +8,9 @@
 
 import contextlib
 import io
+import os
 import sys
+import tempfile
 import unittest
 
 from .report import Result, summary
@@ -33,6 +35,19 @@ class CoreTest(unittest.TestCase):
         r = run_cmd([sys.executable, "-c", "import time; time.sleep(5)"], timeout_s=1)
         self.assertTrue(r.timed_out)
         self.assertNotEqual(r.rc, 0)
+
+    def test_harness_prints_result_token(self):
+        # The harness is optional in this test environment; when present it must
+        # print a RESULT line and exit 0 for a valid subcommand.
+        path = os.environ.get("LATCH_REDTEAM_HARNESS")
+        if not path or not os.path.exists(path):
+            self.skipTest("harness not built")
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(b"not-a-lep-envelope")
+            f.flush()
+            r = run_cmd([path, "lep", f.name], timeout_s=10)
+        self.assertEqual(r.rc, 0)
+        self.assertRegex(r.stdout, r"RESULT [A-Z]+")
 
 
 if __name__ == "__main__":
