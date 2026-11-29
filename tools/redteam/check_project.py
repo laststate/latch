@@ -28,11 +28,11 @@ if not __package__:  # allow `python tools/redteam/check_project.py --json`
 
 from .report import FAIL, PASS, SKIP, Result, summary  # noqa: E402
 from .runner import run_cmd  # noqa: E402
-from .ui import UI, base_parser  # noqa: E402
+from .ui import UI, base_parser, heavy_timeout  # noqa: E402
 
 _MAX_BYTES = 8 * 1024 * 1024
 _DETAIL_LIMIT = 240
-_BUILD_CANDIDATES = ("build/redteam", "build/host-debug", "build")
+_BUILD_CANDIDATES = ("build/redteam",)  # the suite owns this tree; never touch host-debug
 _SIZE_ARCHIVE = "build/arm-cortex-m4/liblatch.a"
 
 
@@ -150,7 +150,7 @@ def _scan_text(path: str, text: str) -> list[_Finding]:
 
 
 def hygiene_scan(tracked_files: list[str]) -> list[Result]:
-    """Scan tracked files only; one Result per file, no unallowlisted FAIL."""
+    """Scan readable text files only; binary/oversized files are SKIP, never PASS."""
     results: list[Result] = []
     for path in tracked_files:
         started = time.monotonic()
@@ -160,8 +160,13 @@ def hygiene_scan(tracked_files: list[str]) -> list[Result]:
         except OSError as exc:
             results.append(Result(name, SKIP, f"unreadable: {exc}", _elapsed(started)))
             continue
-        if len(raw) > _MAX_BYTES or b"\x00" in raw[:_MAX_BYTES]:
-            results.append(Result(name, PASS, "binary or oversized file skipped", _elapsed(started)))
+        if len(raw) > _MAX_BYTES:
+            results.append(
+                Result(name, SKIP, f"oversized file not scanned ({len(raw)} bytes)", _elapsed(started))
+            )
+            continue
+        if b"\x00" in raw:
+            results.append(Result(name, SKIP, "binary file not scanned (NUL byte)", _elapsed(started)))
             continue
         findings = _scan_text(path, raw.decode("utf-8", "replace"))
         if findings:
@@ -174,6 +179,22 @@ def hygiene_scan(tracked_files: list[str]) -> list[Result]:
         else:
             results.append(Result(name, PASS, "no unallowlisted secrets", _elapsed(started)))
     return results
+
+
+def hygiene_result(results: list[Result], elapsed_ms: int = 0) -> Result:
+    """Fold per-file hygiene results into ONE honest summary Result."""
+    scanned = sum(1 for item in results if item.status in (PASS, FAIL))
+    skipped = [item for item in results if item.status == SKIP]
+    findings = [item for item in results if item.status == FAIL]
+    detail = f"scanned={scanned} skipped={len(skipped)} findings={len(findings)}"
+    status = FAIL if findings else PASS if scanned else SKIP
+    if findings:
+        detail += f"; first {findings[0].name}: {findings[0].detail}"
+    elif skipped:
+        detail += f"; first skip {skipped[0].name}: {skipped[0].detail}"
+    if status == SKIP and not scanned:
+        detail += "; no text files scanned"
+    return Result("hygiene", status, detail[:_DETAIL_LIMIT], elapsed_ms)
 
 
 def _elapsed(started: float) -> int:
@@ -248,55 +269,6 @@ def _ctest_summary(stdout: str) -> str:
     )
 
 
-def _preset_error(result, timeout_s: float) -> str:
-    if result.timed_out:
-        return f"preset host-debug timed out after {timeout_s:g}s"
-    lines = [part.strip() for part in (result.stderr or result.stdout).splitlines() if part.strip()]
-    error = next(
-        (line for line in lines if "cmake error" in line.lower()),
-        next(
-            (line for line in reversed(lines) if "error" in line.lower()),
-            lines[-1] if lines else "no output",
-        ),
-    )
-    return f"preset host-debug unavailable (rc={result.rc}): {error[:_DETAIL_LIMIT]}"
-
-
-def _try_preset(timeout_s: float) -> tuple[tuple[str, str] | None, str]:
-    """Run AGENT.md section 3 presets; return (status, detail) or the failure."""
-    for tool in ("cmake", "ctest"):
-        if shutil.which(tool) is None:
-            return None, f"{tool} not installed"
-    configure = run_cmd(["cmake", "--preset", "host-debug"], cwd=_ROOT, timeout_s=timeout_s)
-    if configure.timed_out or configure.rc != 0:
-        return None, _preset_error(configure, timeout_s)
-    build = run_cmd(
-        ["cmake", "--build", "--preset", "host-debug", "--parallel"],
-        cwd=_ROOT,
-        timeout_s=timeout_s,
-    )
-    if build.timed_out or build.rc != 0:
-        detail = (
-            f"preset host-debug build timed out after {timeout_s:g}s"
-            if build.timed_out
-            else f"preset host-debug build failed (rc={build.rc}): {_failure_detail(build)}"
-        )
-        return None, detail
-    tests = run_cmd(
-        ["ctest", "--preset", "host-debug", "--timeout", "120"],
-        cwd=_ROOT,
-        timeout_s=timeout_s,
-    )
-    if tests.timed_out or tests.rc != 0:
-        detail = (
-            f"preset host-debug ctest timed out after {timeout_s:g}s"
-            if tests.timed_out
-            else f"preset host-debug ctest failed (rc={tests.rc}): {_failure_detail(tests)}"
-        )
-        return None, detail
-    return (PASS, f"preset host-debug: {_ctest_summary(tests.stdout)[:_DETAIL_LIMIT]}"), ""
-
-
 def _configured_build_result(timeout_s: float) -> tuple[str, str]:
     """Build and test an already-configured tree; never configure here."""
     for tool in ("cmake", "ctest"):
@@ -304,7 +276,8 @@ def _configured_build_result(timeout_s: float) -> tuple[str, str]:
             return SKIP, f"{tool} not installed"
     build_dir = _find_build_dir()
     if build_dir is None:
-        return SKIP, "no configured CMake build directory"
+        missing = _ROOT / _BUILD_CANDIDATES[0] / "CTestTestfile.cmake"
+        return SKIP, f"no usable build/redteam tree: {missing} not found"
 
     build = run_cmd(
         ["cmake", "--build", build_dir, "--config", "Debug", "--parallel"],
@@ -326,17 +299,9 @@ def _configured_build_result(timeout_s: float) -> tuple[str, str]:
 
 
 def _build_check(ui: UI, timeout_s: float) -> Result:
-    """Try the §3 presets first; fall back to a configured tree if they fail."""
+    """Build and test only the existing build/redteam tree; never configure presets."""
     started = time.monotonic()
-    preset, preset_error = _try_preset(timeout_s)
-    if preset is not None:
-        status, detail = preset
-    else:
-        status, detail = _configured_build_result(timeout_s)
-        if status == SKIP:
-            detail = preset_error  # surface the preset's exact error on a clean tree
-        elif preset_error:
-            detail = f"{detail} | {preset_error}"
+    status, detail = _configured_build_result(timeout_s)
     return _record("build+ctest", status, detail, started, ui)
 
 
@@ -389,6 +354,7 @@ def run(ui: UI, timeout_s: float) -> list[Result]:
         ui = UI(json=True, quiet=True, no_color=ui.no_color)
     ui.header("whole-project check")
     results: list[Result] = []
+    heavy = heavy_timeout(timeout_s)
 
     for name, script in (
         ("check-docs", "check_docs.py"),
@@ -403,8 +369,8 @@ def run(ui: UI, timeout_s: float) -> list[Result]:
         results.append(_run_check(name, [sys.executable, f"tools/{script}"], ui, timeout_s))
 
     build_dir = _find_build_dir()
-    results.append(_build_check(ui, timeout_s))
-    results.append(_packaging_check(ui, timeout_s, build_dir))
+    results.append(_build_check(ui, heavy))
+    results.append(_packaging_check(ui, heavy, build_dir))
 
     size_reason = None if (_ROOT / _SIZE_ARCHIVE).is_file() else f"archive not found: {_SIZE_ARCHIVE}"
     results.append(
@@ -412,7 +378,7 @@ def run(ui: UI, timeout_s: float) -> list[Result]:
             "size",
             [sys.executable, "tools/check_size.py", _SIZE_ARCHIVE],
             ui,
-            timeout_s,
+            heavy,
             skip_reason=size_reason,
         )
     )
@@ -429,7 +395,7 @@ def run(ui: UI, timeout_s: float) -> list[Result]:
         ),
         ("cargo-test", ["cargo", "test", "--manifest-path", "rust/latch/Cargo.toml"]),
     ):
-        results.append(_run_check(name, cargo_argv, ui, timeout_s, skip_reason=cargo_reason))
+        results.append(_run_check(name, cargo_argv, ui, heavy, skip_reason=cargo_reason))
 
     started = time.monotonic()
     tracked = _tracked_files()
@@ -437,11 +403,15 @@ def run(ui: UI, timeout_s: float) -> list[Result]:
         results.append(_record("hygiene", SKIP, "git ls-files unavailable", started, ui))
     else:
         findings = hygiene_scan(tracked)
+        summary_result = hygiene_result(findings, _elapsed(started))
         for result in findings:
             if result.status == FAIL:
                 ui.fail(f"{result.name}: {result.detail}")
-        ui.ok(f"hygiene: {len(findings)} tracked files scanned")
-        results.extend(findings)
+        if summary_result.status == SKIP:
+            ui.skip(summary_result.name, summary_result.detail)
+        else:
+            ui.ok(f"hygiene: {summary_result.detail}")
+        results.append(summary_result)
 
     if not ui.json:  # UI.finish bypasses quiet; never pollute --json stdout
         ui.finish(results)

@@ -24,13 +24,28 @@ python tools/redteam/run_all.py --json
 order. It writes `tools/redteam/report.json` and `tools/redteam/report.md` on
 every run and prints exactly one JSON object on stdout in `--json` mode. The
 process exits `0` when no scenario has status `FAIL`, and `1` otherwise; `SKIP`
-does not affect the exit code.
+does not affect the exit code. An explicit `--harness` path that does not exist
+is a usage error: it records `FAIL` and exits `2` instead of reporting a green
+all-`SKIP` run.
 
-The optional harness is discovered automatically. Where CMake presets work,
-`run_all.py` configures and builds the `host-debug` preset and takes the harness
-from that tree; otherwise it falls back to `build/redteam` with
-`-DLS_BUILD_REDTEAM=ON`. A harness can be pinned explicitly with `--harness` or
-the `LATCH_REDTEAM_HARNESS` environment variable.
+### Regression dependencies
+
+These cases assert production fixes, so a clean checkout must contain them:
+`lep/null-workspace-encrypted` requires the NULL-workspace guard in
+`ls_envelope_visit_secure()` and `ls_envelope_visit_secure_replay()` to return
+`LS_EINVAL`; `powerfail-seal-cfsr` requires promotion to report
+`fault_address == 0` rather than copying CFSR into an address field; and
+`spool-cap-rejection` requires the compile-time check that
+`LS_MAX_EVENT_SIZE` fits the 16-bit spool record length. Do not relax the
+expected tokens when a fix is missing — land the fix instead.
+
+The optional harness is discovered automatically. `run_all.py` uses only
+`build/redteam`: it keeps an existing tree (including a Windows Visual Studio
+tree), otherwise configures `build/redteam` with the platform's default CMake
+generator and `-DLS_BUILD_REDTEAM=ON`. It never configures `build/host-debug`.
+If no harness or usable build exists, scenarios `SKIP` with the exact error.
+A harness can be pinned explicitly with `--harness` or the
+`LATCH_REDTEAM_HARNESS` environment variable.
 
 ## Run one script
 
@@ -57,8 +72,8 @@ exits `1` only when it records a `FAIL`.
 | `--json` | Machine-readable output: one JSON object, no animation or colour. |
 | `--quiet` | Print only the final result line. |
 | `--no-color` | Disable ANSI colour and animation. |
-| `--harness PATH` | Use this `redteam-harness` executable instead of discovering one. |
-| `--timeout SECONDS` | Per-command timeout, default `30`. |
+| `--harness PATH` | Use this `redteam-harness` executable instead of discovering one; a missing path is a `FAIL` usage error. |
+| `--timeout SECONDS` | Per-command timeout, default `30`; cold builds, packaging and Rust stages use at least `300`. |
 
 ## Status semantics
 
@@ -87,7 +102,8 @@ suite as a regression check, not a qualification gate. See
 ## CI
 
 [redteam.yml](../.github/workflows/redteam.yml) runs the single `--json` command
-on one Ubuntu job and one Windows MSVC job using Python 3.13. The Windows job
+with `--timeout 300` on one Ubuntu job and one Windows MSVC job using Python 3.13.
+The Windows job
 initializes the MSVC x64 developer environment with `vswhere.exe` and
 `vcvarsall.bat` before running the suite, so the optional C harness is genuinely
 compiled with MSVC instead of being skipped. Both jobs then assert that

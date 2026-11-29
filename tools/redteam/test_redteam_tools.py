@@ -8,21 +8,23 @@
 
 import contextlib
 import io
+import json
 import os
 import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from .check_project import _scan_text, hygiene_scan
+from .check_project import _scan_text, hygiene_result, hygiene_scan
 from .report import Result, summary
-from .runner import run_cmd
+from .runner import CommandResult, run_cmd
 from .sim_crypto import classify_crypto
 from .sim_lep import classify_lep, encrypted_envelope, find_harness
 from .sim_replay import classify_replay
 from .sim_storage import classify_storage
 from .sim_transport import classify_transport
-from .ui import UI
+from .ui import UI, heavy_timeout
 
 
 class CoreTest(unittest.TestCase):
@@ -47,6 +49,10 @@ class CoreTest(unittest.TestCase):
         r = run_cmd([sys.executable, "-c", "import time; time.sleep(5)"], timeout_s=1)
         self.assertTrue(r.timed_out)
         self.assertNotEqual(r.rc, 0)
+
+    def test_heavy_timeout_raises_default_for_cold_builds(self):
+        self.assertEqual(heavy_timeout(30), 300.0)
+        self.assertEqual(heavy_timeout(600), 600.0)
 
     def test_lep_rejects_bad_magic(self):
         case = classify_lep(b"XXXX" + b"\0" * 32)
@@ -262,6 +268,53 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(payload["build_dir"], "build/redteam")
         self.assertEqual(payload["harness"], "/tmp/redteam-harness")
 
+    def test_explicit_missing_harness_is_a_fail_usage_error(self):
+        from . import run_all
+
+        with tempfile.TemporaryDirectory() as directory:
+            missing = os.path.join(directory, "redteam-harness-does-not-exist")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = run_all.main(["--json", "--harness", missing])
+            self.assertNotEqual(code, 0)
+            payload = json.loads(out.getvalue())  # stdout remains one JSON object
+            self.assertEqual(payload["summary"]["fail"], 1)
+            self.assertTrue(payload["not_hardware_tested"])
+
+    def test_prepare_only_uses_build_redteam(self):
+        from . import run_all
+
+        calls: list[list[str]] = []
+
+        def fake_run_cmd(argv, **kwargs):
+            calls.append(list(argv))
+            return CommandResult(1, "", "forced configure failure", False)
+
+        with mock.patch.object(run_all, "find_harness", return_value=None), \
+             mock.patch.object(run_all, "run_cmd", side_effect=fake_run_cmd), \
+             mock.patch.object(run_all.shutil, "which", return_value="/usr/bin/cmake"):
+            harness, build_dir, reason = run_all._prepare(None, 1.0)
+        self.assertIsNone(harness)
+        self.assertEqual(build_dir, "build/redteam")
+        self.assertIn("forced configure failure", reason)
+        self.assertTrue(calls)
+        for argv in calls:
+            self.assertNotIn("--preset", argv)
+            self.assertNotIn("host-debug", argv)
+
+    def test_build_search_ignores_host_debug(self):
+        from . import check_project
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "build" / "host-debug").mkdir(parents=True)
+            (root / "build" / "host-debug" / "CTestTestfile.cmake").write_text("", encoding="utf-8")
+            with mock.patch.object(check_project, "_ROOT", root):
+                self.assertIsNone(check_project._find_build_dir())
+                (root / "build" / "redteam").mkdir(parents=True)
+                (root / "build" / "redteam" / "CTestTestfile.cmake").write_text("", encoding="utf-8")
+                self.assertEqual(check_project._find_build_dir(), "build/redteam")
+
 
 class HygieneScanTest(unittest.TestCase):
     def test_hygiene_allowlists_pinned_sha_and_kat(self):
@@ -300,6 +353,41 @@ class HygieneScanTest(unittest.TestCase):
         text = f"// known-answer test key\nstatic const char key[] = \"{raw_key}\";\n"
         self.assertEqual(_scan_text("tests/test_example.c", text), [])
 
+    def test_hygiene_marks_binary_as_skipped_not_passed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "blob.bin")
+            with open(path, "wb") as stream:
+                stream.write(b"a\x00b")
+            results = hygiene_scan([path])
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].status, "SKIP")
+        self.assertIn("binary", results[0].detail)
+
+    def test_hygiene_summary_is_one_result_with_scanned_and_skipped_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            text = os.path.join(directory, "ok.txt")
+            binary = os.path.join(directory, "blob.bin")
+            with open(text, "w", encoding="utf-8") as stream:
+                stream.write("plain text\n")
+            with open(binary, "wb") as stream:
+                stream.write(b"a\x00b")
+            result = hygiene_result(hygiene_scan([text, binary]), 7)
+        self.assertEqual(result.name, "hygiene")
+        self.assertEqual(result.status, "PASS")
+        self.assertIn("scanned=1", result.detail)
+        self.assertIn("skipped=1", result.detail)
+        self.assertEqual(result.elapsed_ms, 7)
+
+    def test_hygiene_summary_fails_when_a_file_has_findings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "leak.txt")
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write('api_key = "' + "AKIA" + "A1B2C3D4E5F6G7H8" + '"\n')
+            result = hygiene_result(hygiene_scan([path]))
+        self.assertEqual(result.status, "FAIL")
+        self.assertIn("scanned=1", result.detail)
+        self.assertIn("findings=1", result.detail)
+
 
 class FaultSimulationTest(unittest.TestCase):
     def test_fault_report_declares_not_hardware_tested(self):
@@ -323,10 +411,16 @@ class FaultSimulationTest(unittest.TestCase):
 
 class DocumentationTest(unittest.TestCase):
     def test_docs_state_host_model_not_hardware(self):
-        path = pathlib.Path(__file__).resolve().parents[2] / "docs" / "redteam-simulations.md"
-        text = path.read_text(encoding="utf-8")
+        root = pathlib.Path(__file__).resolve().parents[2]
+        text = (root / "docs" / "redteam-simulations.md").read_text(encoding="utf-8")
         self.assertIn("not hardware-tested", text)
         self.assertIn("run_all.py", text)
+        self.assertIn("Regression dependencies", text)
+
+    def test_ci_allows_cold_build_timeouts(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        workflow = (root / ".github" / "workflows" / "redteam.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count("--timeout 300"), 2)
 
 
 if __name__ == "__main__":

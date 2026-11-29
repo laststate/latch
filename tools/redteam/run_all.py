@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import json
-import os
 import pathlib
 import shutil
 import sys
@@ -24,16 +23,15 @@ if not __package__:  # allow `python tools/redteam/run_all.py ...`
     __package__ = "redteam"
 
 from . import check_project, sim_crypto, sim_faults, sim_lep, sim_replay, sim_storage, sim_transport  # noqa: E402
-from .report import SKIP, Result, summary, write_report  # noqa: E402
+from .report import FAIL, SKIP, Result, summary, write_report  # noqa: E402
 from .runner import run_cmd  # noqa: E402
 from .sim_lep import find_harness  # noqa: E402
-from .ui import UI, base_parser  # noqa: E402
+from .ui import UI, base_parser, heavy_timeout  # noqa: E402
 
 REPORT_JSON = pathlib.Path(__file__).with_name("report.json")
 REPORT_MD = pathlib.Path(__file__).with_name("report.md")
 
-_PRESET_BUILD = "build/host-debug"
-_FALLBACK_BUILD = "build/redteam"
+_BUILD_DIR = "build/redteam"  # the only tree this suite may configure
 _NO_TREE = "no CMake build tree containing the harness"
 _DETAIL_LIMIT = 240
 _HARNESS_MODULES = (
@@ -82,95 +80,48 @@ def _failure_text(text: str, default: str) -> str:
     return line[:_DETAIL_LIMIT]
 
 
-def _try_preset(timeout_s: float) -> tuple[bool, str]:
-    """Configure the host-debug preset; return (ok, exact failure reason)."""
+class HarnessArgumentError(ValueError):
+    """A user-supplied --harness path did not resolve to an executable."""
+
+
+def _configure_build(timeout_s: float) -> str:
+    """Configure ONLY build/redteam, with the platform's default generator."""
     if shutil.which("cmake") is None:
-        return False, "cmake not installed"
-    command = run_cmd(["cmake", "--preset", "host-debug"], cwd=_ROOT, timeout_s=timeout_s)
-    if command.timed_out:
-        return False, f"preset host-debug timed out after {timeout_s:g}s"
-    if command.rc != 0:
-        text = command.stderr or command.stdout
-        return False, (f"preset host-debug unavailable (rc={command.rc}): "
-                       f"{_failure_text(text, 'no output')}")
-    return True, ""
-
-
-def _probe_toolchain() -> tuple[str, str | None] | None:
-    """Find VS BuildTools + bundled Ninja or Ninja itself for a harness build."""
-    ninja = shutil.which("ninja")
-    if ninja:
-        return "ninja on PATH", str(pathlib.Path(ninja).resolve().parent)
-
-    program_files = os.environ.get("ProgramFiles(x86)") or os.environ.get("ProgramFiles") or ""
-    if program_files:
-        vswhere = (pathlib.Path(program_files) / "Microsoft Visual Studio" / "Installer"
-                   / "vswhere.exe")
-        if vswhere.is_file():
-            found = run_cmd([str(vswhere), "-latest", "-products", "*",
-                             "-property", "installationPath"], timeout_s=10)
-            if found.rc == 0:
-                for line in reversed(found.stdout.splitlines()):
-                    root = pathlib.Path(line.strip())
-                    if not root.is_dir():
-                        continue
-                    bundled = (root / "Common7" / "IDE" / "CommonExtensions"
-                               / "Microsoft" / "CMake" / "Ninja")
-                    if (bundled / "ninja.exe").is_file() or (bundled / "ninja").is_file():
-                        return "VS BuildTools + bundled Ninja", str(bundled)
-
-    cache = _ROOT / _FALLBACK_BUILD / "CMakeCache.txt"
-    if cache.is_file():
-        try:
-            text = cache.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            text = ""
-        if "CMAKE_GENERATOR:INTERNAL=Visual Studio" in text:
-            return "existing VS BuildTools build/redteam configuration", None
-    return None
-
-
-def _configure_fallback(ninja_dir: str | None, timeout_s: float) -> str:
-    """Configure build/redteam with the harness enabled; return an error or ''."""
-    argv = ["cmake", "-S", ".", "-B", _FALLBACK_BUILD,
+        return "cmake not installed; cannot configure build/redteam"
+    # Deliberately no -G: a clean Linux CI host uses CMake's default generator;
+    # an existing Windows tree keeps its Visual Studio generator.
+    argv = ["cmake", "-S", ".", "-B", _BUILD_DIR,
             "-DLS_BUILD_REDTEAM=ON", "-DLS_BUILD_TESTS=ON"]
-    env = None
-    cache = _ROOT / _FALLBACK_BUILD / "CMakeCache.txt"
-    if not cache.is_file() and ninja_dir:
-        argv += ["-G", "Ninja"]
-        env = dict(os.environ, PATH=ninja_dir + os.pathsep + os.environ.get("PATH", ""))
-    command = run_cmd(argv, cwd=_ROOT, timeout_s=timeout_s, env=env)
+    command = run_cmd(argv, cwd=_ROOT, timeout_s=timeout_s)
     if command.timed_out:
         return f"build/redteam configure timed out after {timeout_s:g}s"
     if command.rc != 0:
-        return f"build/redteam configure failed (rc={command.rc}): {_failure_text(command.stderr or command.stdout, 'no output')}"
+        return (f"build/redteam configure failed (rc={command.rc}): "
+                f"{_failure_text(command.stderr or command.stdout, 'no output')}")
     return ""
 
 
-def _build_harness(preset_ok: bool, ninja_dir: str | None, timeout_s: float) -> str:
-    """Build only the harness target; return an error or ''."""
-    if preset_ok:
-        configure = run_cmd(["cmake", "--preset", "host-debug",
-                             "-DLS_BUILD_REDTEAM=ON", "-DLS_BUILD_TESTS=ON"],
-                            cwd=_ROOT, timeout_s=timeout_s)
-        if configure.timed_out or configure.rc != 0:
-            return (f"preset host-debug harness configure timed out after {timeout_s:g}s"
-                    if configure.timed_out
-                    else f"preset host-debug harness configure failed (rc={configure.rc}): "
-                         + _failure_text(configure.stderr or configure.stdout, "no output"))
-        argv = ["cmake", "--build", "--preset", "host-debug",
-                "--target", "redteam-harness", "--parallel"]
-    else:
-        error = _configure_fallback(ninja_dir, timeout_s)
+def _build_harness(timeout_s: float) -> str:
+    """Use or configure build/redteam, then build the harness target."""
+    cache = _ROOT / _BUILD_DIR / "CMakeCache.txt"
+    try:
+        text = cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else ""
+    except OSError:
+        text = ""
+    if "LS_BUILD_REDTEAM:BOOL=ON" not in text:
+        error = _configure_build(timeout_s)
         if error:
             return error
-        argv = ["cmake", "--build", _FALLBACK_BUILD, "--config", "Debug",
-                "--target", "redteam-harness", "--parallel"]
+    if shutil.which("cmake") is None:
+        return "cmake not installed; cannot build build/redteam"
+    argv = ["cmake", "--build", _BUILD_DIR, "--config", "Debug",
+            "--target", "redteam-harness", "--parallel"]
     command = run_cmd(argv, cwd=_ROOT, timeout_s=timeout_s)
     if command.timed_out:
         return f"harness build timed out after {timeout_s:g}s"
     if command.rc != 0:
-        return f"harness build failed (rc={command.rc}): {_failure_text(command.stderr or command.stdout, 'no output')}"
+        return (f"harness build failed (rc={command.rc}): "
+                f"{_failure_text(command.stderr or command.stdout, 'no output')}")
     return ""
 
 
@@ -178,35 +129,28 @@ def _prepare(explicit: str | None, timeout_s: float) -> tuple[str | None, str, s
     """Return (harness path, fault build dir, SKIP reason).
 
     The fault build dir is always derived from the harness actually used, so
-    harness scenarios and fault models cannot come from different trees.
+    harness scenarios and fault models cannot come from different trees. Only
+    build/redteam may be configured; build/host-debug is never touched.
     """
-    if explicit:
+    if explicit is not None:
         path = find_harness(explicit)
-        if path:
-            return path, _build_dir_from_harness(path), ""
-        return None, _FALLBACK_BUILD, f"explicit harness not found: {explicit}; not hardware-tested"
+        if path is None:
+            raise HarnessArgumentError(f"explicit harness not found: {explicit}")
+        return path, _build_dir_from_harness(path), ""
 
-    preset_ok, preset_note = _try_preset(timeout_s)
-    default_dir = _PRESET_BUILD if preset_ok else _FALLBACK_BUILD
     harness = find_harness()
     if harness:
         return harness, _build_dir_from_harness(harness), ""
 
-    probe = _probe_toolchain()
-    if probe is None:
-        reason = f"harness unavailable: {preset_note}; VS BuildTools and bundled Ninja not found"
-        return None, default_dir, reason + "; not hardware-tested"
-
-    label, ninja_dir = probe
-    error = _build_harness(preset_ok, ninja_dir, timeout_s)
-    harness = (find_harness(os.path.join(_PRESET_BUILD, "redteam-harness")) if preset_ok
-               else find_harness())
+    error = _build_harness(timeout_s)
+    if error:
+        return None, _BUILD_DIR, f"harness unavailable: {error}; not hardware-tested"
+    harness = find_harness()
     if harness:
         return harness, _build_dir_from_harness(harness), ""
-    reason = f"harness unavailable: {preset_note}; {label} could not build it"
-    if error:
-        reason += f": {error}"
-    return None, default_dir, reason + "; not hardware-tested"
+    return None, _BUILD_DIR, (
+        f"harness unavailable: redteam-harness not found in {_BUILD_DIR}; not hardware-tested"
+    )
 
 
 def _apply_skip_reason(results, reason: str):
@@ -235,9 +179,23 @@ def main(argv: list[str] | None = None) -> int:
     if not args.json:
         ui.header("red-team simulations")
 
-    with ui.spinner("discovering build and harness") as handle:
-        harness, build_dir, reason = _prepare(args.harness, args.timeout)
-        handle.update(f"harness: {harness or 'unavailable'}")
+    try:
+        with ui.spinner("discovering build and harness") as handle:
+            harness, build_dir, reason = _prepare(args.harness, heavy_timeout(args.timeout))
+            handle.update(f"harness: {harness or 'unavailable'}")
+    except HarnessArgumentError as exc:
+        message = str(exc)
+        results = [Result("harness-argument", FAIL, message, 0)]
+        if args.json:  # even a usage error keeps stdout a single JSON object
+            print(json.dumps({
+                "results": [item.to_dict() for item in results],
+                "summary": summary(results),
+                "not_hardware_tested": True,
+            }, indent=2, ensure_ascii=False))
+        else:
+            ui.fail(message)
+            ui.finish(results)
+        return 2
 
     results: list[Result] = []
     with ui.progress(_STAGE_COUNT, "red-team") as progress:

@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Run red-team simulations
-        run: python tools/redteam/run_all.py --json
+        run: python tools/redteam/run_all.py --json --timeout 300
       - name: Assert harness coverage
         run: |
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"
@@ -68,7 +68,7 @@ jobs:
           }
           Write-Host "MSVC environment initialized from $vcvarsall"
       - name: Run red-team simulations (MSVC)
-        run: python tools/redteam/run_all.py --json
+        run: python tools/redteam/run_all.py --json --timeout 300
       - name: Assert MSVC harness coverage
         run: |
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json; MSVC coverage did not happen') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"

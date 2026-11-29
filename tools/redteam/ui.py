@@ -25,6 +25,13 @@ RESET = "\x1b[0m"
 SUCCESS_MARK = "◆"
 SPINNER_INTERVAL = 0.08
 BAR_WIDTH = 20
+DEFAULT_TIMEOUT_S = 30.0
+HEAVY_TIMEOUT_S = 300.0  # cold CMake builds and Rust toolchains
+
+
+def heavy_timeout(timeout_s: float) -> float:
+    """Return a bound large enough for cold builds and Rust toolchains."""
+    return max(float(timeout_s), HEAVY_TIMEOUT_S)
 
 
 def _env_flag(name: str) -> bool:
@@ -235,5 +242,10 @@ def base_parser(description: str) -> argparse.ArgumentParser:
     parser.add_argument("--quiet", action="store_true", help="print only the final result line")
     parser.add_argument("--no-color", action="store_true", help="disable ANSI colour and animation")
     parser.add_argument("--harness", default=None, help="path to the optional redteam-harness executable")
-    parser.add_argument("--timeout", type=float, default=30.0, help="per-command timeout in seconds")
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_S,
+        help="per-command timeout in seconds (build/Rust stages use at least 300)",
+    )
     return parser
