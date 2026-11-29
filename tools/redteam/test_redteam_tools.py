@@ -321,5 +321,13 @@ class FaultSimulationTest(unittest.TestCase):
             self.assertNotIn(marker, md)
 
 
+class DocumentationTest(unittest.TestCase):
+    def test_docs_state_host_model_not_hardware(self):
+        path = pathlib.Path(__file__).resolve().parents[2] / "docs" / "redteam-simulations.md"
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("not hardware-tested", text)
+        self.assertIn("run_all.py", text)
+
+
 if __name__ == "__main__":
     unittest.main()
