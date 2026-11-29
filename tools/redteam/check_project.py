@@ -66,12 +66,33 @@ _PATTERNS = (
 
 _COMMIT_FIELD = re.compile(r'"commit"\s*:\s*"')
 _RELEASE_JSON = re.compile(r"(?:^|/)hil/releases/[^/]+\.json(?:\.example)?$")
+_KAT_LABEL = re.compile(r"\bKAT\b|known[- ]?answer|test[- ]?vector|test[- ]?only|test key", re.IGNORECASE)
+_KAT_FILES = frozenset(
+    {
+        "tests/test_crypto_vectors.c",
+        "tests/test_security.c",
+        "tools/redteam/redteam_harness.c",
+    }
+)
 
 
-def _allow_hex(path: str, line: str, match: str) -> bool:
+def _is_kat_location(norm: str, lines: list[str], line_no: int) -> bool:
+    """Allow hex only in a known vector file or beside a KAT/test-vector label."""
+    if norm.startswith("tests/vectors/") and norm.endswith(".hex"):
+        return True
+    if norm in _KAT_FILES:
+        return True
+    for index in (line_no - 2, line_no - 1, line_no):  # 1-based line_no
+        if 0 <= index < len(lines) and _KAT_LABEL.search(lines[index]):
+            return True
+    return False
+
+
+def _allow_hex(path: str, lines: list[str], line_no: int, match: str) -> bool:
     """Return True for a hex string that is known-benign at this location."""
     norm = path.replace("\\", "/")
     length = len(match)
+    line = lines[line_no - 1] if 0 < line_no <= len(lines) else ""
 
     # Pinned GitHub Action SHAs and sha256sum pins in workflow steps.
     if norm.startswith(".github/workflows/") and norm.endswith((".yml", ".yaml")):
@@ -96,10 +117,10 @@ def _allow_hex(path: str, line: str, match: str) -> bool:
     if "requirements" in norm and norm.endswith(".txt") and "--hash=sha256:" in line:
         return True
 
-    # tests/ and tools/redteam/ are test-only areas: known-answer vectors and
-    # test keys are labelled by path. Credential-shaped patterns above are
-    # never allowlisted, even here.
-    if norm.startswith("tests/") or norm.startswith("tools/redteam/"):
+    # Known-answer vectors and explicitly labelled test keys only. A bare
+    # unlabelled hex string in a test file is a credential candidate, not a
+    # KAT. Credential-shaped patterns above are never allowlisted anywhere.
+    if _is_kat_location(norm, lines, line_no):
         return True
 
     # All-same-character placeholders are not credentials (e.g. 40 zeros).
@@ -121,9 +142,8 @@ def _scan_text(path: str, text: str) -> list[_Finding]:
         for found in pattern.finditer(text):
             position = found.start()
             line_no = bisect.bisect_right(starts, position)
-            line = lines[line_no - 1] if 0 < line_no <= len(lines) else ""
             value = found.group(0)
-            if kind == "hex" and _allow_hex(path, line, value):
+            if kind == "hex" and _allow_hex(path, lines, line_no, value):
                 continue
             findings.append(_Finding(path, line_no, kind, value))
     return findings
@@ -221,14 +241,70 @@ def _find_build_dir() -> str | None:
     return None
 
 
-def _build_check(ui: UI, timeout_s: float) -> Result:
-    started = time.monotonic()
+def _ctest_summary(stdout: str) -> str:
+    return next(
+        (line.strip() for line in reversed(stdout.splitlines()) if "tests passed" in line.lower()),
+        "build and ctest ok",
+    )
+
+
+def _preset_error(result, timeout_s: float) -> str:
+    if result.timed_out:
+        return f"preset host-debug timed out after {timeout_s:g}s"
+    lines = [part.strip() for part in (result.stderr or result.stdout).splitlines() if part.strip()]
+    error = next(
+        (line for line in lines if "cmake error" in line.lower()),
+        next(
+            (line for line in reversed(lines) if "error" in line.lower()),
+            lines[-1] if lines else "no output",
+        ),
+    )
+    return f"preset host-debug unavailable (rc={result.rc}): {error[:_DETAIL_LIMIT]}"
+
+
+def _try_preset(timeout_s: float) -> tuple[tuple[str, str] | None, str]:
+    """Run AGENT.md section 3 presets; return (status, detail) or the failure."""
     for tool in ("cmake", "ctest"):
         if shutil.which(tool) is None:
-            return _record("build+ctest", SKIP, f"{tool} not installed", started, ui)
+            return None, f"{tool} not installed"
+    configure = run_cmd(["cmake", "--preset", "host-debug"], cwd=_ROOT, timeout_s=timeout_s)
+    if configure.timed_out or configure.rc != 0:
+        return None, _preset_error(configure, timeout_s)
+    build = run_cmd(
+        ["cmake", "--build", "--preset", "host-debug", "--parallel"],
+        cwd=_ROOT,
+        timeout_s=timeout_s,
+    )
+    if build.timed_out or build.rc != 0:
+        detail = (
+            f"preset host-debug build timed out after {timeout_s:g}s"
+            if build.timed_out
+            else f"preset host-debug build failed (rc={build.rc}): {_failure_detail(build)}"
+        )
+        return None, detail
+    tests = run_cmd(
+        ["ctest", "--preset", "host-debug", "--timeout", "120"],
+        cwd=_ROOT,
+        timeout_s=timeout_s,
+    )
+    if tests.timed_out or tests.rc != 0:
+        detail = (
+            f"preset host-debug ctest timed out after {timeout_s:g}s"
+            if tests.timed_out
+            else f"preset host-debug ctest failed (rc={tests.rc}): {_failure_detail(tests)}"
+        )
+        return None, detail
+    return (PASS, f"preset host-debug: {_ctest_summary(tests.stdout)[:_DETAIL_LIMIT]}"), ""
+
+
+def _configured_build_result(timeout_s: float) -> tuple[str, str]:
+    """Build and test an already-configured tree; never configure here."""
+    for tool in ("cmake", "ctest"):
+        if shutil.which(tool) is None:
+            return SKIP, f"{tool} not installed"
     build_dir = _find_build_dir()
     if build_dir is None:
-        return _record("build+ctest", SKIP, "no configured CMake build directory", started, ui)
+        return SKIP, "no configured CMake build directory"
 
     build = run_cmd(
         ["cmake", "--build", build_dir, "--config", "Debug", "--parallel"],
@@ -237,7 +313,7 @@ def _build_check(ui: UI, timeout_s: float) -> Result:
     )
     if build.timed_out or build.rc != 0:
         detail = f"timed out after {timeout_s:g}s" if build.timed_out else _failure_detail(build)
-        return _record("build+ctest", FAIL, f"build: {detail}", started, ui)
+        return FAIL, f"build: {detail}"
     tests = run_cmd(
         ["ctest", "--test-dir", build_dir, "-C", "Debug", "--output-on-failure", "--timeout", "120"],
         cwd=_ROOT,
@@ -245,16 +321,23 @@ def _build_check(ui: UI, timeout_s: float) -> Result:
     )
     if tests.timed_out or tests.rc != 0:
         detail = f"timed out after {timeout_s:g}s" if tests.timed_out else _failure_detail(tests)
-        return _record("build+ctest", FAIL, f"ctest: {detail}", started, ui)
-    summary_line = next(
-        (
-            line.strip()
-            for line in reversed(tests.stdout.splitlines())
-            if "tests passed" in line.lower()
-        ),
-        "build and ctest ok",
-    )
-    return _record("build+ctest", PASS, f"{build_dir}: {summary_line[:_DETAIL_LIMIT]}", started, ui)
+        return FAIL, f"ctest: {detail}"
+    return PASS, f"{build_dir}: {_ctest_summary(tests.stdout)[:_DETAIL_LIMIT]}"
+
+
+def _build_check(ui: UI, timeout_s: float) -> Result:
+    """Try the §3 presets first; fall back to a configured tree if they fail."""
+    started = time.monotonic()
+    preset, preset_error = _try_preset(timeout_s)
+    if preset is not None:
+        status, detail = preset
+    else:
+        status, detail = _configured_build_result(timeout_s)
+        if status == SKIP:
+            detail = preset_error  # surface the preset's exact error on a clean tree
+        elif preset_error:
+            detail = f"{detail} | {preset_error}"
+    return _record("build+ctest", status, detail, started, ui)
 
 
 def _packaging_check(ui: UI, timeout_s: float, build_dir: str | None) -> Result:

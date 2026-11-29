@@ -235,12 +235,24 @@ class HygieneScanTest(unittest.TestCase):
         self.assertEqual(results[0].status, "FAIL")
 
     def test_hygiene_allows_only_pinned_sha_in_workflows(self):
+        # test-only pinned action SHA used as a KAT-style allowlist probe
         sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
         pinned = f"      - uses: actions/checkout@{sha} # v7\n"
         self.assertEqual(_scan_text(".github/workflows/example.yml", pinned), [])
         unpinned = f"      token: {sha}\n"
         findings = _scan_text(".github/workflows/example.yml", unpinned)
         self.assertTrue(any(f.kind == "hex" for f in findings))
+
+    def test_hygiene_flags_unlabelled_bare_hex_in_test_file(self):
+        raw_key = "0123456789abcdef" * 4  # built at runtime; 64-hex raw-key shape
+        text = f'static const char key[] = "{raw_key}";\n'
+        findings = _scan_text("tests/test_example.c", text)
+        self.assertTrue(any(f.kind == "hex" for f in findings))
+
+    def test_hygiene_allows_labelled_kat_hex_in_test_file(self):
+        raw_key = "0123456789abcdef" * 4
+        text = f"// known-answer test key\nstatic const char key[] = \"{raw_key}\";\n"
+        self.assertEqual(_scan_text("tests/test_example.c", text), [])
 
 
 class FaultSimulationTest(unittest.TestCase):
