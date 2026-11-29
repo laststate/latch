@@ -23,6 +23,10 @@ jobs:
           python-version: '3.13'
       - name: Run red-team simulations
         run: python tools/redteam/run_all.py --json
+      - name: Assert harness coverage
+        run: |
+          python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"
+          python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); n=sum(1 for r in d['results'] if r['status']=='PASS' and 'harness returned' in r['detail']); sys.exit('FAIL: all harness-backed scenarios were SKIP') if n==0 else print('harness-backed PASS results:', n)"
       - name: Upload reports on failure
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -43,8 +47,32 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
           python-version: '3.13'
+      - name: Initialize MSVC developer environment
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path $vswhere)) { throw 'vswhere.exe not found; MSVC is required for this job' }
+          $vsdir = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vsdir)) { throw 'MSVC x64 toolset not found' }
+          $vcvarsall = Join-Path $vsdir 'VC\Auxiliary\Build\vcvarsall.bat'
+          if (-not (Test-Path $vcvarsall)) { throw "vcvarsall.bat not found: $vcvarsall" }
+          $dump = & cmd.exe /c "`"$vcvarsall`" x64 >nul 2>&1 && set"
+          if ($LASTEXITCODE -ne 0) { throw 'vcvarsall x64 failed' }
+          foreach ($line in $dump) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              $name = $Matches[1]
+              $value = $Matches[2]
+              if ($name.StartsWith('=') -or $name -match '^(GITHUB_|RUNNER_|ACTIONS_)') { continue }
+              Add-Content -Path $env:GITHUB_ENV -Value "$name=$value"
+            }
+          }
+          Write-Host "MSVC environment initialized from $vcvarsall"
       - name: Run red-team simulations (MSVC)
         run: python tools/redteam/run_all.py --json
+      - name: Assert MSVC harness coverage
+        run: |
+          python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json; MSVC coverage did not happen') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"
+          python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); n=sum(1 for r in d['results'] if r['status']=='PASS' and 'harness returned' in r['detail']); sys.exit('FAIL: all harness-backed scenarios were SKIP') if n==0 else print('harness-backed PASS results:', n)"
       - name: Upload reports on failure
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

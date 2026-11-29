@@ -87,8 +87,14 @@ suite as a regression check, not a qualification gate. See
 ## CI
 
 [redteam.yml](../.github/workflows/redteam.yml) runs the single `--json` command
-on one Ubuntu job and one Windows MSVC job using Python 3.13. It does not change
-any existing workflow or gate. When a job fails, it uploads exactly
-`tools/redteam/report.json` and `tools/redteam/report.md` as job artifacts. No
-Windows-only paths are assumed: artifact paths are repository-relative and the
-harness is discovered by `run_all.py` at runtime.
+on one Ubuntu job and one Windows MSVC job using Python 3.13. The Windows job
+initializes the MSVC x64 developer environment with `vswhere.exe` and
+`vcvarsall.bat` before running the suite, so the optional C harness is genuinely
+compiled with MSVC instead of being skipped. Both jobs then assert that
+`report.json` records a harness and that at least one harness-backed scenario
+returned `PASS`; a job whose harness scenarios are all `SKIP` fails instead of
+passing vacuously. The workflow does not change any existing workflow or gate.
+When a job fails, it uploads exactly `tools/redteam/report.json` and
+`tools/redteam/report.md` as job artifacts. No Windows-only paths are assumed:
+artifact paths are repository-relative and the harness is discovered by
+`run_all.py` at runtime.
