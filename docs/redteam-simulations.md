@@ -19,9 +19,12 @@ From the repository root:
 python tools/redteam/run_all.py --json
 ```
 
-`run_all.py` runs the whole-project check, then the five host-model simulators
-(LEP, crypto, replay, storage, transport) and the fault-model stage, in a fixed
-order. It writes `tools/redteam/report.json` and `tools/redteam/report.md` on
+`run_all.py` runs the whole-project check, the five host-model simulators
+(LEP, crypto, replay, storage, transport) and the fault-model stage in parallel.
+Their results are collected and reported in that fixed order, so the reports
+have a stable layout; see
+[Parallel workers and console output](#parallel-workers-and-console-output).
+It writes `tools/redteam/report.json` and `tools/redteam/report.md` on
 every run and prints exactly one JSON object on stdout in `--json` mode. The
 process exits `0` when no scenario has status `FAIL`, and `1` otherwise; `SKIP`
 does not affect the exit code. An explicit `--harness` path that does not exist
@@ -74,6 +77,41 @@ exits `1` only when it records a `FAIL`.
 | `--no-color` | Disable ANSI colour and animation. |
 | `--harness PATH` | Use this `redteam-harness` executable instead of discovering one; a missing path is a `FAIL` usage error. |
 | `--timeout SECONDS` | Per-command timeout, default `30`; cold builds, packaging and Rust stages use at least `300`. |
+| `--workers N` | Set the number of parallel stage workers; default is adaptive (2–6 by CPU/memory). |
+| `--verbose` | Print a final per-scenario table (`scenario`, `status`, `detail`, `elapsed_ms`); suppressed with `--json`. |
+
+## Parallel workers and console output
+
+`run_all.py` dispatches its seven stages in parallel through a bounded
+`ThreadPoolExecutor`. The default worker count is adaptive:
+`min(6, max(2, cpu_count // 2))`, capped at `2` when less than 512 MiB of
+memory is available, so it stays in the range **2–6 threads**. Pass
+`--workers N` to override it (`N` is clamped to at least 1). Stages may finish
+in any order, but results are reassembled in the fixed stage order before the
+reports are written, so `report.json` and `report.md` do not change shape. An
+exception in one stage is recorded as a `FAIL` for that stage and does not hide
+its siblings.
+
+While a stage runs, an interactive terminal shows one reserved row per stage,
+labelled `<stage>-worker` (for example `lep-worker`). Each row shows a Braille
+spinner frame, the current case detail and counter, elapsed time and an `ETA`
+estimate; when the stage ends the row finishes with `◆` for `PASS`, `✗` for
+`FAIL` or `⊘` for `SKIP`. The worker labels are a **visual metaphor: they are
+not AI subagents**. They are Python threads running the same deterministic
+host-model code as a single-worker run; no model, agent or external service is
+involved, and no scenario gains authority from the animation.
+
+`--verbose` adds a final table with one row per scenario giving `scenario`,
+`status`, `detail` and `elapsed_ms`. It is ignored under `--json`, where stdout
+remains exactly one JSON object.
+
+Output is deliberately benign when nobody is watching: cursor save/restore and
+in-place redraw happen only on an interactive TTY with animation enabled.
+Non-TTY streams (pipes, logs, CI) receive one plain final line per worker row
+instead of control codes. `--json`, `--quiet`, `--no-color`, `CI` and `NO_COLOR`
+all suppress animation and ANSI colour; `--json` additionally suppresses the
+header, worker board and final summary so its single JSON object is unmodified.
+These presentation choices do not affect exit codes or status semantics.
 
 ## Status semantics
 

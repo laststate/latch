@@ -615,6 +615,14 @@ class DocumentationTest(unittest.TestCase):
         self.assertIn("run_all.py", text)
         self.assertIn("Regression dependencies", text)
 
+    def test_docs_explain_parallel_workers_and_metaphor(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        docs_path = root / "docs" / "redteam-simulations.md"
+        text = docs_path.read_text(encoding="utf-8")
+        self.assertIn("not AI subagents", text)
+        self.assertIn("--verbose", text)
+        self.assertIn("parallel", text)
+
     def test_ci_allows_cold_build_timeouts(self):
         root = pathlib.Path(__file__).resolve().parents[2]
         workflow = (root / ".github" / "workflows" / "redteam.yml").read_text(encoding="utf-8")
