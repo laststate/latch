@@ -39,8 +39,11 @@ def main() -> int:
             raise SystemExit(f"expected one packaged CMake config, found {len(prefixes)}")
         prefix = prefixes[0].parents[2]
         build = root / "consumer-build"
+        # CPack exports a single-configuration archive; the consumer must
+        # select the same config or IMPORTED_LOCATION stays unresolved.
         run(["cmake", "-S", str(args.consumer.resolve()), "-B", str(build),
-             f"-DCMAKE_PREFIX_PATH={prefix}"])
+             f"-DCMAKE_PREFIX_PATH={prefix}",
+             f"-DCMAKE_BUILD_TYPE={args.config}"])
         run(["cmake", "--build", str(build), "--config", args.config])
         c_program = build / ("c-consumer.exe" if shutil.which("where") else "c-consumer")
         if not c_program.exists() and (build / args.config / "c-consumer.exe").exists():
