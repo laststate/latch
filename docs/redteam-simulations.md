@@ -78,7 +78,7 @@ exits `1` only when it records a `FAIL`.
 | `--harness PATH` | Use this `redteam-harness` executable instead of discovering one; a missing path is a `FAIL` usage error. |
 | `--timeout SECONDS` | Per-command timeout, default `30`; cold builds, packaging and Rust stages use at least `300`. |
 | `--workers N` | Set the number of parallel stage workers; default is adaptive (2–6 by CPU/memory). |
-| `--verbose` | Print a final per-scenario table (`scenario`, `status`, `detail`, `elapsed_ms`); suppressed with `--json`. |
+| `--verbose` | Print a final per-scenario table (`scenario`, `status`, `detail`, `elapsed_ms`); suppressed with `--json` and with `--quiet` (`--quiet` wins). |
 
 ## Parallel workers and console output
 
@@ -101,9 +101,18 @@ not AI subagents**. They are Python threads running the same deterministic
 host-model code as a single-worker run; no model, agent or external service is
 involved, and no scenario gains authority from the animation.
 
+The counter is the number of scenario result lines observed so far, not the
+number of worker rows. When a stage publishes an expected scenario count (from
+its checked-in scenario definitions) the row shows `n/total` and an `ETA` based
+on measured throughput. When no total is published, the row honestly shows
+`n done` and `ETA --`; it never substitutes the stage count for the case count.
+An explicit `case n/m` marker in a detail is still recognised as a counter;
+other fractions in a detail are not.
+
 `--verbose` adds a final table with one row per scenario giving `scenario`,
 `status`, `detail` and `elapsed_ms`. It is ignored under `--json`, where stdout
-remains exactly one JSON object.
+remains exactly one JSON object, and under `--quiet`, which prints only the
+final result line.
 
 Output is deliberately benign when nobody is watching: cursor save/restore and
 in-place redraw happen only on an interactive TTY with animation enabled.

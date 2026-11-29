@@ -193,8 +193,23 @@ def _stage_outcome(results) -> tuple[str, str]:
     return status, detail
 
 
+def _expected_stage_total(module) -> int | None:
+    """Best-effort scenario count from a stage module, or None when unknown."""
+    scenarios = getattr(module, "_SCENARIOS", None)
+    if isinstance(scenarios, (list, tuple)):
+        return len(scenarios)
+    factory = getattr(module, "_scenarios", None)
+    if callable(factory):
+        try:
+            return len(factory())
+        except Exception:  # a private helper must not block the whole suite
+            return None
+    return None
+
+
 def run_stages(ui, stages, workers: int, harness: str | None = None,
-               timeout_s: float = DEFAULT_TIMEOUT_S) -> list[Result]:
+               timeout_s: float = DEFAULT_TIMEOUT_S,
+               expected: dict[str, int | None] | None = None) -> list[Result]:
     """Dispatch stages in parallel, returning results in canonical stage order."""
     labels = [label for label, _ in stages]
     collected: dict[int, list[Result]] = {}
@@ -203,6 +218,8 @@ def run_stages(ui, stages, workers: int, harness: str | None = None,
             futures = {}
             for index, (label, stage) in enumerate(stages):
                 board.start(index)
+                if expected is not None:
+                    board.set_expected(index, expected.get(label))
                 future = pool.submit(stage, _StageUI(board, index, ui), harness, timeout_s)
                 futures[future] = (index, label)
             for future in as_completed(futures):
@@ -281,7 +298,16 @@ def main(argv: list[str] | None = None) -> int:
         stage_calls[label] = (lambda stage_ui, stage_harness, timeout_s, module=module:
                               _apply_skip_reason(module.run(stage_ui, stage_harness, timeout_s), reason))
     stages = [(label, stage_calls[label]) for label in _STAGE_LABELS]
-    results = run_stages(ui, stages, workers, harness=harness, timeout_s=args.timeout)
+    expected = {
+        label: _expected_stage_total(module)
+        for label, module in (
+            ("check_project", check_project),
+            *_HARNESS_MODULES,
+            ("faults", sim_faults),
+        )
+    }
+    results = run_stages(ui, stages, workers, harness=harness, timeout_s=args.timeout,
+                         expected=expected)
 
     counts = summary(results)
     payload = _write_reports(results, build_dir=build_dir, harness=harness)
@@ -289,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
         ui.finish(results)
-        if args.verbose:
+        if args.verbose and not args.quiet:
             _print_verbose_table(results)
     return 0 if counts["fail"] == 0 else 1
 

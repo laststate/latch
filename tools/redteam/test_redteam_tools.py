@@ -25,7 +25,7 @@ from .sim_lep import classify_lep, encrypted_envelope, find_harness
 from .sim_replay import classify_replay
 from .sim_storage import classify_storage
 from .sim_transport import classify_transport
-from .ui import UI, RowUI, adaptive_workers, heavy_timeout
+from .ui import UI, RowUI, _ANSI_RE, adaptive_workers, heavy_timeout
 
 
 def fake_stage(index, delay):
@@ -334,6 +334,88 @@ class BoardTest(unittest.TestCase):
         self.assertIn("5/13", text)
         self.assertNotIn("0/13", text)
 
+    def test_realistic_stage_results_show_true_count_without_fabricated_total(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream)
+        with ui.board(7, ["lep"]) as board:
+            row = RowUI(board, 0, ui)
+            row.ok("lep/null-workspace-encrypted: PASS")
+            row.fail("lep/truncation: FAIL")
+            row.skip("lep/version", "harness unavailable")
+        text = stream.getvalue()
+        self.assertIn("lep/version", text)  # last result line wins the detail field
+        self.assertIn("3 done", text)
+        self.assertIn("ETA --", text)
+        self.assertNotIn("0/7", text)
+        self.assertNotIn("7/7", text)
+
+    def test_expected_stage_total_drives_live_counter_and_eta(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream)
+        with ui.board(7, ["lep"]) as board:
+            board.set_expected(0, 13)
+            row = RowUI(board, 0, ui)
+            row.ok("lep/null-workspace-encrypted: PASS")
+            row.ok("lep/valid-envelope: PASS")
+            row.ok("lep/truncation: PASS")
+            board._rows[0]["started"] -= 1.0  # deterministic one second of throughput
+        text = stream.getvalue()
+        self.assertIn("3/13", text)
+        self.assertNotIn("0/13", text)
+        self.assertIn("ETA ", text)
+        self.assertNotIn("ETA --", text)
+
+    def test_incidental_fraction_is_not_mistaken_for_a_case_counter(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream)
+        with ui.board(1, ["lep"]) as board:
+            RowUI(board, 0, ui).ok("3/4 of samples were inspected")
+        text = stream.getvalue()
+        self.assertIn("1 done", text)
+        self.assertIn("ETA --", text)
+        self.assertNotIn("ETA 0", text)
+
+    def test_ansi_colours_do_not_inflate_redraw_width(self):
+        stream = io.StringIO()
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(2, ["short", "long"]) as board:
+                board.update(0, "x")
+                board.update(1, "y" * 60)
+        draw = stream.getvalue().rsplit("\x1b7", 1)[-1]
+        widths = []
+        for segment in draw.split("\r")[1:]:
+            segment = segment.split("\x1b8", 1)[0].split("\x1b[1B", 1)[0]
+            widths.append(len(_ANSI_RE.sub("", segment)))
+        self.assertEqual(len(widths), 2)
+        self.assertEqual(widths[0], widths[1])
+
+    def test_unexpected_finish_status_uses_neutral_mark(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream)
+        with ui.board(1, ["lep"]) as board:
+            board.finish(0, "UNKNOWN", "odd status")
+        text = stream.getvalue()
+        self.assertIn("?", text)
+        self.assertNotIn("◆", text)
+
+    def test_bool_progress_update_is_not_treated_as_a_number(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream)
+        with ui.board(2, ["lep"]) as board:
+            RowUI(board, 0, ui).progress(2, "cases").update(True)
+        text = stream.getvalue()
+        self.assertIn("True", text)
+        self.assertNotIn("1/2", text)
+
+    def test_negative_posix_sysconf_is_unknown_memory(self):
+        from . import ui as ui_module
+
+        for values in ((-1, 4096), (100, -1)):
+            with mock.patch.object(ui_module.os, "name", "posix"), \
+                 mock.patch.object(ui_module.os, "sysconf", side_effect=values, create=True):
+                self.assertIsNone(ui_module.available_memory_bytes())
+
     def test_ui_ok_writes_to_injected_stream(self):
         stream = io.StringIO()
         captured = io.StringIO()
@@ -417,6 +499,78 @@ class OrchestratorTest(unittest.TestCase):
             code = run_all.main(["--json", "--workers", "1"])
         self.assertEqual(code, 0)
         self.assertEqual(seen, [1])
+
+    def test_main_uses_adaptive_workers_when_no_flag_is_given(self):
+        from . import run_all
+
+        seen = []
+
+        def fake_run_stages(ui, stages, workers, **kwargs):
+            seen.append(workers)
+            return [Result("probe", "PASS", "")]
+
+        fake_write = lambda results, **kw: {
+            "results": [], "summary": summary(results), "not_hardware_tested": True,
+        }
+        with mock.patch.object(run_all, "adaptive_workers", return_value=4) as adaptive, \
+             mock.patch.object(run_all, "_prepare", return_value=(None, "build/redteam", "")), \
+             mock.patch.object(run_all, "run_stages", side_effect=fake_run_stages), \
+             mock.patch.object(run_all, "_write_reports", side_effect=fake_write), \
+             mock.patch.dict(os.environ, {"NO_COLOR": "1", "CI": ""}), \
+             contextlib.redirect_stdout(io.StringIO()):
+            code = run_all.main([])
+        adaptive.assert_called_once_with()
+        self.assertEqual(seen, [4])
+        self.assertEqual(code, 0)
+
+    def test_quiet_suppresses_verbose_table(self):
+        from . import run_all
+
+        modules = (run_all.check_project, run_all.sim_lep, run_all.sim_crypto,
+                   run_all.sim_replay, run_all.sim_storage, run_all.sim_transport,
+                   run_all.sim_faults)
+        patches = [mock.patch.object(module, "run", side_effect=lambda *a, **k: [
+            Result("probe", "PASS", "")]) for module in modules]
+        patches += [
+            mock.patch.object(run_all, "_prepare", return_value=(None, "build/redteam", "")),
+            mock.patch.object(run_all, "_write_reports", side_effect=lambda results, **kw: {
+                "results": [], "summary": summary(results), "not_hardware_tested": True,
+            }),
+        ]
+        out = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            with contextlib.redirect_stdout(out):
+                code = run_all.main(["--quiet", "--verbose"])
+        text = out.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("RESULT:", text)
+        self.assertNotIn("elapsed_ms", text)
+
+    def test_run_stages_sets_expected_cases_from_mapping(self):
+        from .run_all import run_stages
+
+        def stage(ui, harness, timeout_s):
+            ui.ok("lep/null-workspace-encrypted: PASS")
+            ui.ok("lep/truncation: PASS")
+            return [Result("a", "PASS", ""), Result("b", "PASS", "")]
+
+        stream = io.StringIO()
+        results = run_stages(UI(stream=stream), [("lep", stage)], workers=1,
+                             expected={"lep": 2})
+        text = stream.getvalue()
+        self.assertEqual(len(results), 2)
+        self.assertIn("2/2", text)
+        self.assertNotIn("0/1", text)
+
+    def test_expected_stage_total_is_derived_from_module_scenarios(self):
+        from . import run_all
+        from .sim_lep import _scenarios
+
+        self.assertEqual(run_all._expected_stage_total(run_all.sim_lep), len(_scenarios()))
+        self.assertGreater(run_all._expected_stage_total(run_all.sim_lep), 0)
+        self.assertIsNone(run_all._expected_stage_total(run_all.check_project))
 
     def test_verbose_table_lists_each_result_with_timing(self):
         from .run_all import _print_verbose_table

@@ -31,14 +31,16 @@ PRIMARY = "\x1b[38;2;245;245;245m"     # #F5F5F5
 SECONDARY = "\x1b[38;2;232;232;232m"   # #E8E8E8
 MUTED = "\x1b[38;2;139;139;139m"       # #8B8B8B
 RULE = "\x1b[38;2;46;46;46m"           # #2E2E2E
-DEEP_RULE = "\x1b[38;2;31;31;31m"      # #1F1F1F
 ACCENT_FROM = (109, 74, 255)            # #6D4AFF
 ACCENT_TO = (167, 139, 250)             # #A78BFA
 HIGHLIGHT = "\x1b[38;2;196;181;253m"   # #C4B5FD
-DEEP_ACCENT = "\x1b[38;2;76;58;143m"   # #4C3A8F
 BOLD = "\x1b[1m"
 SUCCESS_MARK = "◆"
-_CASE_RE = re.compile(r"(?<!\d)(\d+)\s*/\s*(\d+)(?!\d)")
+UNKNOWN_MARK = "?"
+# Only an explicit 'case 3/13' marker is a counter; incidental fractions in a
+# scenario detail (for example '3/4 of samples') are not.
+_CASE_RE = re.compile(r"\bcase\s+(\d+)\s*/\s*(\d+)\b", re.IGNORECASE)
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x1b[78]")
 SPINNER_INTERVAL = 0.08
 BAR_WIDTH = 20
 DEFAULT_TIMEOUT_S = 30.0
@@ -57,6 +59,8 @@ def available_memory_bytes() -> int | None:
             pages = os.sysconf("SC_AVPHYS_PAGES")
             page_size = os.sysconf("SC_PAGE_SIZE")
         except (AttributeError, OSError, ValueError):
+            return None
+        if pages < 0 or page_size < 0:  # SC_AVPHYS_PAGES can be -1 (unknown)
             return None
         return int(pages) * int(page_size)
     if os.name == "nt":
@@ -114,15 +118,15 @@ def _gradient(text: str, start: tuple[int, int, int], end: tuple[int, int, int],
     return "".join(parts) + RESET
 
 
-def _split_counter(detail: str) -> tuple[str, str]:
-    """Pull a 'case 3/13' counter out of a detail so the board can align it."""
+def _split_counter(detail: str) -> tuple[str, str, int | None]:
+    """Pull an explicit 'case 3/13' counter out of a detail, if present."""
     match = _CASE_RE.search(detail)
     if match is None:
-        return detail, ""
+        return detail, "", None
     counter = f"{match.group(1)}/{match.group(2)}"
     lead = detail[:match.start()].rstrip(" ·:-")
     tail = detail[match.end():].lstrip(" ·:-")
-    return " · ".join(part for part in (lead, tail) if part), counter
+    return " · ".join(part for part in (lead, tail) if part), counter, int(match.group(2))
 
 
 def fmt_duration(ms: float) -> str:
@@ -230,7 +234,8 @@ class _Board:
                 "frame": FRAMES[0],
                 "detail": "",
                 "done": False,
-                "total": self.total,
+                "count": 0,          # scenario result lines observed (ok/fail/skip)
+                "expected": None,    # per-stage scenario total, when published
                 "started": time.monotonic(),
                 "status": "",
             }
@@ -252,20 +257,40 @@ class _Board:
         return False
 
     def start(self, index: int) -> None:
-        self._set(index, frame=FRAMES[0], detail="", done=False,
+        self._set(index, frame=FRAMES[0], detail="", done=False, count=0,
                   status="", started=time.monotonic())
 
     def update(self, index: int, detail: str) -> None:
         self._set(index, detail=str(detail))
 
+    def result(self, index: int, detail: str) -> None:
+        """Record one scenario result line and advance the row's live count."""
+        with self._lock:
+            if self._closed or not 0 <= index < len(self._rows):
+                return
+            row = self._rows[index]
+            row["detail"] = str(detail)
+            row["count"] += 1
+            if self.ui._interactive() and self._drawn:
+                self._draw_locked()
+
+    def set_expected(self, index: int, total: int | None) -> None:
+        """Publish the known per-stage scenario total, or None when unknown."""
+        with self._lock:
+            if self._closed or not 0 <= index < len(self._rows):
+                return
+            self._rows[index]["expected"] = max(0, int(total)) if total is not None else None
+            if self.ui._interactive() and self._drawn:
+                self._draw_locked()
+
     def finish(self, index: int, status: str, detail: str) -> None:
         self._set(index, detail=str(detail), status=str(status).upper(), done=True)
 
     def close(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
         with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             if self.ui.json or self.ui.quiet:
                 return
             if self.ui._interactive() and self._drawn:
@@ -276,10 +301,8 @@ class _Board:
                 self.ui._flush()
 
     def _set(self, index: int, **changes) -> None:
-        if self._closed:
-            return
         with self._lock:
-            if not 0 <= index < len(self._rows):
+            if self._closed or not 0 <= index < len(self._rows):
                 return
             self._rows[index].update(changes)
             if self.ui._interactive() and self._drawn:
@@ -288,30 +311,36 @@ class _Board:
     def _mark(self, row: dict) -> str:
         if row["done"]:
             return {"PASS": SUCCESS_MARK, "FAIL": "✗", "SKIP": "⊘"}.get(
-                row["status"], SUCCESS_MARK)
+                row["status"], UNKNOWN_MARK)
         elapsed = max(0.0, time.monotonic() - row["started"])
         row["frame"] = FRAMES[int(elapsed / SPINNER_INTERVAL) % len(FRAMES)]
         return row["frame"]
 
     def _line(self, index: int, row: dict, *, colored: bool) -> str:
         mark = self._mark(row)
-        detail, counter = _split_counter(row["detail"])
+        detail, explicit_counter, target = _split_counter(row["detail"])
         label = self.labels[index]
         if not label.endswith("-worker"):
             label += "-worker"
-        if not counter:
-            counter = f"{row['total'] if row['done'] else 0}/{row['total']}"
-        elapsed = max(0.0, time.monotonic() - row["started"])
-        match = _CASE_RE.search(row["detail"])
-        if match and elapsed > 0.05:
-            cases = int(match.group(1))
-            total = int(match.group(2)) or 1
-            rate = cases / elapsed
-            eta = max(0.0, (total - cases) / rate) if rate else 0.0
+        count = int(row["count"])
+        expected = row["expected"]
+        observed = count
+        if explicit_counter:
+            observed = max(count, int(explicit_counter.split("/", 1)[0]))
+        if explicit_counter:
+            counter = explicit_counter
+        elif expected and count <= expected:
+            counter = f"{count}/{expected}"
         else:
-            eta = 0.0
+            # No trustworthy total: report only what was actually observed.
+            counter = f"{count} done"
+        if target is None and expected and count <= expected:
+            target = expected
+        elapsed = max(0.0, time.monotonic() - row["started"])
+        live_eta = bool(target and target > observed and observed > 0 and elapsed > 0.05)
+        eta = (target - observed) * elapsed / observed if live_eta else 0.0
         elapsed_text = fmt_duration(elapsed * 1000)
-        eta_text = f"ETA {fmt_duration(eta * 1000)}" if match else "ETA --"
+        eta_text = f"ETA {fmt_duration(eta * 1000)}" if live_eta else "ETA --"
         status = f" · {row['status']}" if row["done"] and row["status"] else ""
         if not colored:
             return (f"  {mark} {label} · {detail or 'running'} · {counter} · "
@@ -332,10 +361,12 @@ class _Board:
         lines = self._lines_locked(colored=True)
         if not lines:
             return
-        width = max(len(line) for line in lines)
+        visible = [_ANSI_RE.sub("", line) for line in lines]
+        width = max(len(text) for text in visible)
         chunks = ["\x1b7", f"\x1b[{len(lines)}A"]
         for index, line in enumerate(lines):
-            chunks.append("\r" + line.ljust(width))
+            # ANSI escape bytes are not screen columns: pad by visible width.
+            chunks.append("\r" + line + " " * (width - len(visible[index])))
             if index < len(lines) - 1:
                 chunks.append("\x1b[1B")
         chunks.append("\x1b8")
@@ -357,8 +388,9 @@ class _RowHandle:
     def update(self, text: str | int | None = None) -> None:
         if text is None:
             self.current += 1
-        elif isinstance(text, int):
+        elif isinstance(text, int) and not isinstance(text, bool):
             # Match _Progress.update(n): an explicit number sets the counter.
+            # bool is an int subclass but is text here, never a case count.
             self.current = min(max(int(text), 0), self.total)
         else:
             self.text = str(text)
@@ -401,14 +433,14 @@ class RowUI:
         return None
 
     def ok(self, msg: str) -> None:
-        self.board.update(self.index, msg)
+        self.board.result(self.index, msg)
 
     def fail(self, msg: str) -> None:
-        self.board.update(self.index, msg)
+        self.board.result(self.index, msg)
 
     def skip(self, msg: str, reason: str = "") -> None:
         detail = f"{msg} — {reason}" if reason else msg
-        self.board.update(self.index, detail)
+        self.board.result(self.index, detail)
 
     def spinner(self, text: str = "") -> _RowHandle:
         if text:
