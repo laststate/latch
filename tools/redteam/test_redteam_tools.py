@@ -216,5 +216,13 @@ class CoreTest(unittest.TestCase):
         self.assertRegex(r.stdout, r"RESULT [A-Z]+")
 
 
+class FaultSimulationTest(unittest.TestCase):
+    def test_fault_report_declares_not_hardware_tested(self):
+        from .sim_faults import render_fault_report
+
+        md = render_fault_report([Result("cortex-m", "PASS", "")])
+        self.assertIn("not hardware-tested", md)
+
+
 if __name__ == "__main__":
     unittest.main()
