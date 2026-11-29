@@ -7,7 +7,8 @@
 // inputs and prints exactly one `RESULT <TOKEN>` line on stdout.
 //
 // Usage: redteam-harness
-//   <lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|transport-kat> <input-file>
+//   <lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|transport-kat>
+//   <input-file>
 //
 // Input formats (all capped at LS_MAX_EVENT_SIZE bytes):
 //   lep       binary LEP envelope (validation + secure TLV visits)
@@ -148,7 +149,8 @@ static ls_result_t run_lep(const uint8_t *data, size_t length) {
             return result;
         }
     }
-    result = ls_envelope_visit_secure(data, length, workspace, sizeof workspace, count_tlv, &visits);
+    result =
+        ls_envelope_visit_secure(data, length, workspace, sizeof workspace, count_tlv, &visits);
     ls_secure_zero(workspace, sizeof workspace);
     return result;
 }
@@ -294,8 +296,8 @@ static ls_result_t run_crypto_kat(const uint8_t *data, size_t length) {
     }
 
     bool legacy = strcmp(name, "legacy-hmac") == 0 || strcmp(name, "legacy-hmac-tampered") == 0;
-    result = set_kat_policy(legacy ? LS_SECURITY_HMAC_SHA256 : LS_SECURITY_XCHACHA20_POLY1305,
-                            legacy);
+    result =
+        set_kat_policy(legacy ? LS_SECURITY_HMAC_SHA256 : LS_SECURITY_XCHACHA20_POLY1305, legacy);
     if (result != LS_OK) {
         return result;
     }
@@ -360,9 +362,8 @@ static ls_result_t run_crypto_kat(const uint8_t *data, size_t length) {
 }
 
 static bool replay_separator(uint8_t character) {
-    return character == (uint8_t)' ' || character == (uint8_t)'\t' ||
-           character == (uint8_t)'\r' || character == (uint8_t)'\n' ||
-           character == (uint8_t)',';
+    return character == (uint8_t)' ' || character == (uint8_t)'\t' || character == (uint8_t)'\r' ||
+           character == (uint8_t)'\n' || character == (uint8_t)',';
 }
 
 static ls_result_t run_replay(const uint8_t *data, size_t length) {
@@ -763,8 +764,8 @@ static ls_result_t storage_kat_corrupted_wear(void) {
     ls_storage_sim_t simulator = {storage_kat_flash, sizeof storage_kat_flash, true, 0u, 0u, 0u};
     ls_storage_backend_t raw = storage_kat_raw_backend(&simulator);
     ls_flash_wear_level_t wear;
-    ls_result_t result = ls_flash_wear_init(&wear, &raw, storage_kat_workspace,
-                                            sizeof old_value, REDTEAM_STORAGE_KAT_SLOTS);
+    ls_result_t result = ls_flash_wear_init(&wear, &raw, storage_kat_workspace, sizeof old_value,
+                                            REDTEAM_STORAGE_KAT_SLOTS);
     if (result != LS_OK) {
         return result;
     }
@@ -811,8 +812,8 @@ static ls_result_t storage_kat_mirror_fallback(void) {
     ls_storage_sim_t simulator = {storage_kat_flash, sizeof storage_kat_flash, true, 0u, 0u, 0u};
     ls_storage_backend_t raw = storage_kat_raw_backend(&simulator);
     ls_flash_mirror_t mirror;
-    ls_result_t result = ls_flash_mirror_init(&mirror, &raw, storage_kat_workspace,
-                                              sizeof old_value);
+    ls_result_t result =
+        ls_flash_mirror_init(&mirror, &raw, storage_kat_workspace, sizeof old_value);
     if (result != LS_OK) {
         return result;
     }
@@ -952,8 +953,7 @@ static ls_result_t storage_kat_powerfail_seal(void) {
     if (result != LS_OK) {
         return result;
     }
-    if (!storage_kat_fault_seen || storage_kat_cfsr != 0x82u ||
-        storage_kat_fault_address != 0u) {
+    if (!storage_kat_fault_seen || storage_kat_cfsr != 0x82u || storage_kat_fault_address != 0u) {
         return LS_ECORRUPT;
     }
     return LS_OK;
@@ -1039,8 +1039,8 @@ static ls_result_t transport_kat_encode(size_t *length) {
     event.severity = LS_SEVERITY_ERROR;
     event.message = "transport-kat";
     event.capture_level = LS_CAPTURE_METADATA;
-    return ls_envelope_encode(&event, transport_kat_envelope, sizeof transport_kat_envelope,
-                              9u, length);
+    return ls_envelope_encode(&event, transport_kat_envelope, sizeof transport_kat_envelope, 9u,
+                              length);
 }
 
 /* A duplicate fragment with identical bytes is absorbed idempotently, while a
@@ -1096,8 +1096,8 @@ static ls_result_t transport_kat_write(void *context, const uint8_t *data, size_
     ls_stream_transport_t *stream = (ls_stream_transport_t *)context;
     if (!transport_kat_reentered) {
         transport_kat_reentered = true;
-        transport_kat_reentrant_result = ls_stream_transport_send(
-            stream, transport_kat_send_data, transport_kat_send_length);
+        transport_kat_reentrant_result =
+            ls_stream_transport_send(stream, transport_kat_send_data, transport_kat_send_length);
     }
     return LS_OK;
 }
@@ -1162,9 +1162,9 @@ static bool known_subcommand(const char *name) {
 
 int main(int argc, char **argv) {
     if (argc != 3) {
-        fprintf(stderr,
-                "usage: redteam-harness "
-                "<lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|transport-kat> <input-file>\n");
+        fprintf(stderr, "usage: redteam-harness "
+                        "<lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|"
+                        "transport-kat> <input-file>\n");
         return 2;
     }
     /* Reject an unknown subcommand before touching the input file so a bad

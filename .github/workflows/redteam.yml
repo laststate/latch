@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
           python-version: '3.13'
+      - name: Build project and fault-test models
+        run: |
+          cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON
+          cmake --build build/redteam --parallel
       - name: Run red-team simulations
         run: python tools/redteam/run_all.py --json --timeout 300
       - name: Assert harness coverage
@@ -67,6 +71,11 @@ jobs:
             }
           }
           Write-Host "MSVC environment initialized from $vcvarsall"
+      - name: Build project and fault-test models (MSVC)
+        shell: pwsh
+        run: |
+          cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON
+          cmake --build build/redteam --config Debug --parallel
       - name: Run red-team simulations (MSVC)
         run: python tools/redteam/run_all.py --json --timeout 300
       - name: Assert MSVC harness coverage
