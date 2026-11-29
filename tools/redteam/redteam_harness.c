@@ -6,10 +6,13 @@
 // crypto, replay, storage and transport entry points with fixed, bounded
 // inputs and prints exactly one `RESULT <TOKEN>` line on stdout.
 //
-// Usage: redteam-harness <lep|crypto|replay|storage|transport> <input-file>
+// Usage: redteam-harness
+//   <lep|lep-null|crypto|replay|storage|transport> <input-file>
 //
 // Input formats (all capped at LS_MAX_EVENT_SIZE bytes):
 //   lep       binary LEP envelope (validation + secure TLV visits)
+//   lep-null  binary encrypted LEP envelope; visit_secure() must reject a
+//             NULL workspace with LS_EINVAL before any decryption
 //   crypto    binary LEP envelope, authenticated/encrypted with the fixed
 //             TEST-ONLY known-answer key below
 //   replay    ASCII decimal sequence numbers separated by spaces, commas or
@@ -141,6 +144,24 @@ static ls_result_t run_lep(const uint8_t *data, size_t length) {
     result = ls_envelope_visit_secure(data, length, workspace, sizeof workspace, count_tlv, &visits);
     ls_secure_zero(workspace, sizeof workspace);
     return result;
+}
+
+static ls_result_t run_lep_null(const uint8_t *data, size_t length) {
+    ls_result_t result = init_runtime();
+    if (result != LS_OK) {
+        return result;
+    }
+    ls_envelope_info_t info;
+    result = ls_envelope_validate(data, length, &info);
+    if (result != LS_OK) {
+        return result;
+    }
+    if (!(info.flags & LS_ENVELOPE_ENCRYPTED)) {
+        /* This mode exists only for the encrypted-envelope NULL guard. */
+        return LS_EINVAL;
+    }
+    size_t visits = 0u;
+    return ls_envelope_visit_secure(data, length, NULL, 0u, count_tlv, &visits);
 }
 
 static ls_result_t run_crypto(const uint8_t *data, size_t length) {
@@ -309,10 +330,23 @@ static ls_result_t run_transport(const uint8_t *data, size_t length) {
     return frame_result;
 }
 
+static bool known_subcommand(const char *name) {
+    return strcmp(name, "lep") == 0 || strcmp(name, "lep-null") == 0 ||
+           strcmp(name, "crypto") == 0 || strcmp(name, "replay") == 0 ||
+           strcmp(name, "storage") == 0 || strcmp(name, "transport") == 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 3) {
         fprintf(stderr,
-                "usage: redteam-harness <lep|crypto|replay|storage|transport> <input-file>\n");
+                "usage: redteam-harness "
+                "<lep|lep-null|crypto|replay|storage|transport> <input-file>\n");
+        return 2;
+    }
+    /* Reject an unknown subcommand before touching the input file so a bad
+     * invocation is always a usage error, not an unrelated RESULT EIO. */
+    if (!known_subcommand(argv[1])) {
+        fprintf(stderr, "unknown subcommand: %s\n", argv[1]);
         return 2;
     }
     static uint8_t input[LS_MAX_EVENT_SIZE];
@@ -321,17 +355,16 @@ int main(int argc, char **argv) {
     if (result == LS_OK) {
         if (strcmp(argv[1], "lep") == 0) {
             result = run_lep(input, length);
+        } else if (strcmp(argv[1], "lep-null") == 0) {
+            result = run_lep_null(input, length);
         } else if (strcmp(argv[1], "crypto") == 0) {
             result = run_crypto(input, length);
         } else if (strcmp(argv[1], "replay") == 0) {
             result = run_replay(input, length);
         } else if (strcmp(argv[1], "storage") == 0) {
             result = run_storage(input, length);
-        } else if (strcmp(argv[1], "transport") == 0) {
-            result = run_transport(input, length);
         } else {
-            fprintf(stderr, "unknown subcommand: %s\n", argv[1]);
-            return 2;
+            result = run_transport(input, length);
         }
     }
     printf("RESULT %s\n", result_token(result));
