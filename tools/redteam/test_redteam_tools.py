@@ -24,7 +24,7 @@ from .sim_lep import classify_lep, encrypted_envelope, find_harness
 from .sim_replay import classify_replay
 from .sim_storage import classify_storage
 from .sim_transport import classify_transport
-from .ui import UI, heavy_timeout
+from .ui import UI, adaptive_workers, heavy_timeout
 
 
 class CoreTest(unittest.TestCase):
@@ -53,6 +53,17 @@ class CoreTest(unittest.TestCase):
     def test_heavy_timeout_raises_default_for_cold_builds(self):
         self.assertEqual(heavy_timeout(30), 300.0)
         self.assertEqual(heavy_timeout(600), 600.0)
+
+    def test_adaptive_workers_bounds_and_memory(self):
+        with mock.patch("tools.redteam.ui.os.cpu_count", return_value=16), \
+             mock.patch("tools.redteam.ui.available_memory_bytes", return_value=8 * 1024**3):
+            self.assertEqual(adaptive_workers(), 6)
+        with mock.patch("tools.redteam.ui.os.cpu_count", return_value=2), \
+             mock.patch("tools.redteam.ui.available_memory_bytes", return_value=8 * 1024**3):
+            self.assertEqual(adaptive_workers(), 2)
+        with mock.patch("tools.redteam.ui.os.cpu_count", return_value=16), \
+             mock.patch("tools.redteam.ui.available_memory_bytes", return_value=256 * 1024**2):
+            self.assertEqual(adaptive_workers(), 2)
 
     def test_lep_rejects_bad_magic(self):
         case = classify_lep(b"XXXX" + b"\0" * 32)

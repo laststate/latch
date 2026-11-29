@@ -34,6 +34,50 @@ def heavy_timeout(timeout_s: float) -> float:
     return max(float(timeout_s), HEAVY_TIMEOUT_S)
 
 
+def available_memory_bytes() -> int | None:
+    """Return currently available memory in bytes, or None when unknown."""
+    if os.name == "posix":
+        try:
+            pages = os.sysconf("SC_AVPHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+        except (AttributeError, OSError, ValueError):
+            return None
+        return int(pages) * int(page_size)
+    if os.name == "nt":
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        status = MemoryStatus()
+        status.dwLength = ctypes.sizeof(MemoryStatus)
+        try:
+            if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return None
+        except (AttributeError, OSError):
+            return None
+        return int(status.ullAvailPhys)
+    return None
+
+
+def adaptive_workers() -> int:
+    """Return a bounded worker count adapted to CPU and available memory."""
+    memory = available_memory_bytes()
+    if memory is not None and memory < 512 * 1024**2:
+        return 2
+    return min(6, max(2, (os.cpu_count() or 2) // 2))
+
+
 def _env_flag(name: str) -> bool:
     """Return True when an environment flag is present and enabled."""
     value = os.environ.get(name, "")
