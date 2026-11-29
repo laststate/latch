@@ -1075,6 +1075,7 @@ static ls_result_t transport_kat_fragments(bool conflict) {
     memcpy(second, payload, sizeof second);
     if (conflict) {
         second[0u] ^= 1u;
+        fragment.fragment_crc = ls_crc32(second, sizeof second);
     }
     fragment.data = second;
     result = ls_transport_reassembly_push(&reassembly, &fragment, &envelope_length);
