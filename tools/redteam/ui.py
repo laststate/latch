@@ -2,9 +2,11 @@
 # Copyright 2024-2026 LastState Contributors
 # tools/redteam/ui.py
 #
-# Zero-dependency console UI: brand-coloured header, Braille spinner,
-# progress bar with rate/ETA and result lines. Animation and colour are
-# suppressed by --json, --quiet, --no-color, CI and NO_COLOR.
+# Zero-dependency console UI: Latch-card header, worker board, Braille spinner,
+# progress bar with rate/ETA and result lines. Cursor codes are emitted only
+# on an interactive stream with animation enabled; --json, --quiet, --no-color,
+# CI and NO_COLOR suppress them. UI(stream=..., force_render=True) is the
+# deterministic test seam.
 #
 # Heap-free, bounded, deterministic.
 
@@ -13,16 +15,30 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import re
 import sys
 import threading
 import time
+from collections.abc import Sequence
 
 FRAMES = ("◜", "◠", "◝", "◞", "◡", "◟")
 PURPLE = "\x1b[38;2;119;87;247m"   # #7757F7
 LILAC = "\x1b[38;2;208;123;250m"   # #D07BFA
 RED = "\x1b[38;2;255;105;105m"
 RESET = "\x1b[0m"
+# docs/assets/latch-card.svg identity: keep the console in the same palette.
+PRIMARY = "\x1b[38;2;245;245;245m"     # #F5F5F5
+SECONDARY = "\x1b[38;2;232;232;232m"   # #E8E8E8
+MUTED = "\x1b[38;2;139;139;139m"       # #8B8B8B
+RULE = "\x1b[38;2;46;46;46m"           # #2E2E2E
+DEEP_RULE = "\x1b[38;2;31;31;31m"      # #1F1F1F
+ACCENT_FROM = (109, 74, 255)            # #6D4AFF
+ACCENT_TO = (167, 139, 250)             # #A78BFA
+HIGHLIGHT = "\x1b[38;2;196;181;253m"   # #C4B5FD
+DEEP_ACCENT = "\x1b[38;2;76;58;143m"   # #4C3A8F
+BOLD = "\x1b[1m"
 SUCCESS_MARK = "◆"
+_CASE_RE = re.compile(r"(?<!\d)(\d+)\s*/\s*(\d+)(?!\d)")
 SPINNER_INTERVAL = 0.08
 BAR_WIDTH = 20
 DEFAULT_TIMEOUT_S = 30.0
@@ -84,6 +100,31 @@ def _env_flag(name: str) -> bool:
     return bool(value.strip()) and value.strip().lower() not in {"0", "false", "no", "off"}
 
 
+def _gradient(text: str, start: tuple[int, int, int], end: tuple[int, int, int],
+              enabled: bool = True) -> str:
+    """Return a short truecolor gradient rule, or plain text when disabled."""
+    if not enabled or len(text) < 2:
+        return text
+    last = len(text) - 1
+    parts = []
+    for index, char in enumerate(text):
+        mix = index / last
+        rgb = tuple(round(a + (b - a) * mix) for a, b in zip(start, end))
+        parts.append(f"\x1b[38;2;{rgb[0]};{rgb[1]};{rgb[2]}m{char}")
+    return "".join(parts) + RESET
+
+
+def _split_counter(detail: str) -> tuple[str, str]:
+    """Pull a 'case 3/13' counter out of a detail so the board can align it."""
+    match = _CASE_RE.search(detail)
+    if match is None:
+        return detail, ""
+    counter = f"{match.group(1)}/{match.group(2)}"
+    lead = detail[:match.start()].rstrip(" ·:-")
+    tail = detail[match.end():].lstrip(" ·:-")
+    return " · ".join(part for part in (lead, tail) if part), counter
+
+
 def fmt_duration(ms: float) -> str:
     """Format a millisecond duration as a short human-readable string."""
     milliseconds = max(0, int(ms))
@@ -143,8 +184,8 @@ class _Progress:
         self.closed = True
         if self._visible():
             self._render()
-            sys.stdout.write("\n")
-            sys.stdout.flush()
+            self.ui._write("\n")
+            self.ui._flush()
 
     def __enter__(self) -> "_Progress":
         return self
@@ -168,32 +209,258 @@ class _Progress:
             f"  {self.label} |{bar}| {pct}% | {self.current}/{self.total}"
             f" · {rate:.1f}/s · ETA {fmt_duration(eta * 1000)}"
         )
-        sys.stdout.write("\r" + self.ui._paint(line, PURPLE))
-        sys.stdout.flush()
+        self.ui._write("\r" + self.ui._paint(line, PURPLE))
+        self.ui._flush()
+
+
+class _Board:
+    """One reserved terminal line per worker, redrawn in place when interactive.
+
+    Cursor codes are never emitted on a non-interactive stream; such a stream
+    receives one plain final line per row when the board closes.
+    """
+
+    def __init__(self, ui: "UI", total: int, labels: Sequence[str]):
+        self.ui = ui
+        self.total = max(0, int(total))
+        self.labels = [str(label) for label in labels]
+        self._lock = threading.Lock()
+        self._rows: list[dict] = [
+            {
+                "frame": FRAMES[0],
+                "detail": "",
+                "done": False,
+                "total": self.total,
+                "started": time.monotonic(),
+                "status": "",
+            }
+            for _ in self.labels
+        ]
+        self._drawn = False
+        self._closed = False
+
+    def __enter__(self) -> "_Board":
+        with self._lock:
+            if self.ui._interactive() and self._rows and not self._drawn:
+                self.ui._write("\n" * len(self._rows))
+                self.ui._flush()
+                self._drawn = True
+        return self
+
+    def __exit__(self, *exc) -> bool:
+        self.close()
+        return False
+
+    def start(self, index: int) -> None:
+        self._set(index, frame=FRAMES[0], detail="", done=False,
+                  status="", started=time.monotonic())
+
+    def update(self, index: int, detail: str) -> None:
+        self._set(index, detail=str(detail))
+
+    def finish(self, index: int, status: str, detail: str) -> None:
+        self._set(index, detail=str(detail), status=str(status).upper(), done=True)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        with self._lock:
+            if self.ui.json or self.ui.quiet:
+                return
+            if self.ui._interactive() and self._drawn:
+                self._draw_locked()
+            else:
+                for line in self._lines_locked():
+                    self.ui._write(line + "\n")
+                self.ui._flush()
+
+    def _set(self, index: int, **changes) -> None:
+        if self._closed:
+            return
+        with self._lock:
+            if not 0 <= index < len(self._rows):
+                return
+            self._rows[index].update(changes)
+            if self.ui._interactive() and self._drawn:
+                self._draw_locked()
+
+    def _mark(self, row: dict) -> str:
+        if row["done"]:
+            return {"PASS": SUCCESS_MARK, "FAIL": "✗", "SKIP": "⊘"}.get(
+                row["status"], SUCCESS_MARK)
+        elapsed = max(0.0, time.monotonic() - row["started"])
+        row["frame"] = FRAMES[int(elapsed / SPINNER_INTERVAL) % len(FRAMES)]
+        return row["frame"]
+
+    def _line(self, index: int, row: dict, *, colored: bool) -> str:
+        mark = self._mark(row)
+        detail, counter = _split_counter(row["detail"])
+        label = self.labels[index]
+        if not label.endswith("-worker"):
+            label += "-worker"
+        if not counter:
+            counter = f"{row['total'] if row['done'] else 0}/{row['total']}"
+        elapsed = max(0.0, time.monotonic() - row["started"])
+        match = _CASE_RE.search(row["detail"])
+        if match and elapsed > 0.05:
+            cases = int(match.group(1))
+            total = int(match.group(2)) or 1
+            rate = cases / elapsed
+            eta = max(0.0, (total - cases) / rate) if rate else 0.0
+        else:
+            eta = 0.0
+        elapsed_text = fmt_duration(elapsed * 1000)
+        eta_text = f"ETA {fmt_duration(eta * 1000)}" if match else "ETA --"
+        status = f" · {row['status']}" if row["done"] and row["status"] else ""
+        if not colored:
+            return (f"  {mark} {label} · {detail or 'running'} · {counter} · "
+                    f"{elapsed_text} · {eta_text}{status}")
+        mark_color = (RED if row["status"] == "FAIL" else
+                      PURPLE if row["status"] == "SKIP" else HIGHLIGHT)
+        return (f"  {self.ui._paint(mark, mark_color)} {self.ui._paint(label, PRIMARY)}"
+                f" · {self.ui._paint(detail or 'running', MUTED)} · {counter}"
+                f" · {elapsed_text} · {eta_text}"
+                + (f" · {self.ui._paint(row['status'], mark_color)}" if status else ""))
+
+    def _lines_locked(self, *, colored: bool = False) -> list[str]:
+        return [self._line(index, row, colored=colored)
+                for index, row in enumerate(self._rows)]
+
+    def _draw_locked(self) -> None:
+        """Save cursor, step up over the reserved rows, rewrite, restore."""
+        lines = self._lines_locked(colored=True)
+        if not lines:
+            return
+        width = max(len(line) for line in lines)
+        chunks = ["\x1b7", f"\x1b[{len(lines)}A"]
+        for index, line in enumerate(lines):
+            chunks.append("\r" + line.ljust(width))
+            if index < len(lines) - 1:
+                chunks.append("\x1b[1B")
+        chunks.append("\x1b8")
+        self.ui._write("".join(chunks))
+        self.ui._flush()
+
+
+class _RowHandle:
+    """Inert spinner/progress handle; every update lands on one board row."""
+
+    def __init__(self, board: _Board, index: int, text: str = "", total: int = 0):
+        self.board = board
+        self.index = index
+        self.text = text
+        self.total = max(0, int(total))
+        self.current = 0
+        self.json = bool(board.ui.json)
+
+    def update(self, text: str | None = None) -> None:
+        if text is None:
+            self.current += 1
+        else:
+            self.text = str(text)
+        detail = self.text
+        if self.total:
+            detail = f"{detail} · {self.current}/{self.total}".strip()
+        self.board.update(self.index, detail)
+
+    set_text = update
+    step = update
+    __call__ = update
+
+    def close(self) -> None:
+        return None
+
+    def __enter__(self) -> "_RowHandle":
+        return self
+
+    def __exit__(self, *exc) -> bool:
+        return False
+
+
+class RowUI:
+    """Stage-facing UI surface bound to one board row.
+
+    Stages keep their own header/finish chrome, so those calls are no-ops and
+    only the per-case detail is routed into the board.
+    """
+
+    def __init__(self, board: _Board, index: int, base: UI):
+        self.board = board
+        self.index = index
+        self.base = base
+        self.json = bool(base.json)
+
+    def header(self, *args, **kwargs) -> None:
+        return None
+
+    def finish(self, *args, **kwargs) -> None:
+        return None
+
+    def ok(self, msg: str) -> None:
+        self.board.update(self.index, msg)
+
+    def fail(self, msg: str) -> None:
+        self.board.update(self.index, msg)
+
+    def skip(self, msg: str, reason: str = "") -> None:
+        detail = f"{msg} — {reason}" if reason else msg
+        self.board.update(self.index, detail)
+
+    def spinner(self, text: str = "") -> _RowHandle:
+        if text:
+            self.board.update(self.index, text)
+        return _RowHandle(self.board, self.index, text)
+
+    def progress(self, total: int = 0, label: str = "") -> _RowHandle:
+        return _RowHandle(self.board, self.index, label, total=total)
 
 
 class UI:
     """Console output surface shared by every red-team script."""
 
-    def __init__(self, json: bool = False, quiet: bool = False, no_color: bool = False):
+    def __init__(self, json: bool = False, quiet: bool = False, no_color: bool = False,
+                 stream=None, force_render: bool = False):
         self.json = bool(json)
         self.quiet = bool(quiet)
         self.no_color = bool(no_color)
+        self._stream = stream
+        self.force_render = bool(force_render)
         self._ensure_utf8()
 
-    @staticmethod
-    def _ensure_utf8() -> None:
+    @property
+    def stream(self):
+        """Resolve lazily so redirect_stdout() after construction still works."""
+        return sys.stdout if self._stream is None else self._stream
+
+    def _ensure_utf8(self) -> None:
         """Braille/box characters must not crash on a cp1252 Windows console."""
-        reconfigure = getattr(sys.stdout, "reconfigure", None)
+        reconfigure = getattr(self.stream, "reconfigure", None)
         if reconfigure is None:
             return
-        encoding = (sys.stdout.encoding or "").lower().replace("-", "")
+        encoding = (getattr(self.stream, "encoding", "") or "").lower().replace("-", "")
         if encoding == "utf8":
             return
         try:
             reconfigure(encoding="utf-8", errors="replace")
         except (OSError, ValueError):
             pass
+
+    def _write(self, text: str) -> None:
+        self.stream.write(text)
+
+    def _flush(self) -> None:
+        flush = getattr(self.stream, "flush", None)
+        if flush is not None:
+            flush()
+
+    def _interactive(self) -> bool:
+        """Cursor codes need animation and a real terminal, or test injection."""
+        if not self._animated():
+            return False
+        if self.force_render:
+            return True
+        return bool(getattr(self.stream, "isatty", lambda: False)())
 
     def _animated(self) -> bool:
         if self.json or self.quiet or self.no_color:
@@ -205,19 +472,36 @@ class UI:
             return text
         return f"{color}{text}{RESET}"
 
-    @staticmethod
-    def _echo(text: str) -> None:
-        print(text, flush=True)
+    def _echo(self, text: str) -> None:
+        self._write(text + "\n")
+        self._flush()
 
     def header(self, title: str) -> None:
-        if self.quiet:
+        """Static Latch-card header; quiet/json suppress it entirely."""
+        if self.quiet or self.json:
             return
-        width = max(len(title) + 16, 40)
-        rule = "─" * width
-        label = f"  LATCH  ·  {title}"
-        self._echo(self._paint(f"  ╭{rule}╮", PURPLE))
-        self._echo(self._paint("  │" + label.ljust(width) + "│", LILAC))
-        self._echo(self._paint(f"  ╰{rule}╯", PURPLE))
+        animated = self._animated()
+        separator = self._paint("─", RULE)
+        pipeline = f" {separator} ".join(
+            self._paint(node, HIGHLIGHT if node == "REBOOT" else MUTED)
+            for node in ("FAULT", "RETAIN", "REBOOT", "SPOOL", "SEND")
+        )
+        lines = [
+            "  " + self._paint("LAST STATE / LATCH", MUTED),
+            "  " + self._paint("Latch", BOLD + PRIMARY) + "  "
+            + _gradient("━━━━━━", ACCENT_FROM, ACCENT_TO, animated),
+            "  " + self._paint("Crash evidence that survives reboot", SECONDARY),
+            "  " + self._paint(title, MUTED) if title else "",
+            "  " + self._paint("C11 / LEP v1 / Apache-2.0", MUTED),
+            "  " + pipeline,
+        ]
+        for line in lines:
+            if line:
+                self._echo(line)
+
+    def board(self, total: int, labels: Sequence[str]) -> _Board:
+        """Return a worker board context manager with one row per label."""
+        return _Board(self, total, labels)
 
     @contextlib.contextmanager
     def spinner(self, text: str):
@@ -227,13 +511,14 @@ class UI:
             yield _SpinnerHandle(text, state)
             return
         stop = threading.Event()
+        stream = self.stream
 
         def loop() -> None:
             index = 0
             while not stop.is_set():
                 line = f"  {FRAMES[index % len(FRAMES)]} {state['text']}"
-                sys.stdout.write("\r" + self._paint(line, LILAC))
-                sys.stdout.flush()
+                stream.write("\r" + self._paint(line, LILAC))
+                stream.flush()
                 index += 1
                 stop.wait(SPINNER_INTERVAL)
 
@@ -244,8 +529,8 @@ class UI:
         finally:
             stop.set()
             worker.join(timeout=1.0)
-            sys.stdout.write("\r" + " " * (len(state["text"]) + 6) + "\r")
-            sys.stdout.flush()
+            stream.write("\r" + " " * (len(state["text"]) + 6) + "\r")
+            stream.flush()
 
     def progress(self, total: int, label: str) -> _Progress:
         """Return a progress tracker; call update(n)/step() or use as a context."""

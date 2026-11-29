@@ -24,7 +24,7 @@ from .sim_lep import classify_lep, encrypted_envelope, find_harness
 from .sim_replay import classify_replay
 from .sim_storage import classify_storage
 from .sim_transport import classify_transport
-from .ui import UI, adaptive_workers, heavy_timeout
+from .ui import UI, RowUI, adaptive_workers, heavy_timeout
 
 
 class CoreTest(unittest.TestCase):
@@ -238,6 +238,87 @@ class CoreTest(unittest.TestCase):
             r = run_cmd([path, "lep", f.name], timeout_s=10)
         self.assertEqual(r.rc, 0)
         self.assertRegex(r.stdout, r"RESULT [A-Z]+")
+
+
+class BoardTest(unittest.TestCase):
+    def test_board_non_tty_emits_no_cursor_codes(self):
+        stream = io.StringIO()  # isatty() -> False
+        ui = UI(stream=stream)
+        with ui.board(2, ["lep", "crypto"]) as board:
+            board.start(0); board.update(0, "case 1/13"); board.finish(0, "PASS", "ok")
+        self.assertNotIn("\x1b[", stream.getvalue())
+
+    def test_row_ui_routes_results_and_swallows_chrome(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream, force_render=True)
+        with ui.board(1, ["lep"]) as board:
+            row = RowUI(board, 0, ui)
+            row.header("noise"); row.finish([])
+            row.ok("bad magic: PASS")
+            board.finish(0, "PASS", "bad magic: PASS")
+        text = stream.getvalue()
+        self.assertNotIn("noise", text)
+        self.assertIn("bad magic: PASS", text)
+
+    def test_header_echoes_latch_card(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream, force_render=True)
+        ui.header("red-team simulations")
+        text = stream.getvalue()
+        for token in ("LAST STATE / LATCH", "Latch", "Crash evidence that survives reboot",
+                      "C11 / LEP v1 / Apache-2.0", "FAULT", "RETAIN", "REBOOT", "SPOOL", "SEND"):
+            self.assertIn(token, text)
+        self.assertNotIn("╭", text)
+
+    def test_header_is_bounded_and_suppressed_when_requested(self):
+        stream = io.StringIO()
+        UI(stream=stream, force_render=True).header("red-team simulations")
+        self.assertLessEqual(len(stream.getvalue().splitlines()), 8)
+        for kwargs in ({"quiet": True}, {"json": True}):
+            suppressed = io.StringIO()
+            UI(stream=suppressed, **kwargs).header("red-team simulations")
+            self.assertEqual(suppressed.getvalue(), "")
+        plain = io.StringIO()
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1"}):
+            UI(stream=plain).header("red-team simulations")
+        self.assertNotIn("\x1b[", plain.getvalue())
+        self.assertIn("Crash evidence that survives reboot", plain.getvalue())
+
+    def test_interactive_board_uses_saved_cursor_and_final_marks(self):
+        stream = io.StringIO()
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(13, ["lep", "crypto"]) as board:
+                board.start(0)
+                board.update(0, "case 3/13")
+                board.finish(0, "PASS", "case 3/13: ok")
+                board.finish(1, "FAIL", "case 3/13: no")
+        text = stream.getvalue()
+        self.assertIn("\x1b7", text)
+        self.assertIn("\x1b[2A", text)
+        self.assertIn("◆", text)
+        self.assertIn("✗", text)
+        self.assertIn("3/13", text)
+
+    def test_row_ui_handles_delegate_detail_updates(self):
+        stream = io.StringIO()
+        ui = UI(stream=stream)
+        with ui.board(2, ["lep"]) as board:
+            row = RowUI(board, 0, ui)
+            self.assertFalse(row.json)
+            with row.spinner("scanning") as handle:
+                handle.update("scanning: 1/2")
+            with row.progress(2, "cases") as handle:
+                handle.update()
+        self.assertIn("cases · 1/2", stream.getvalue())
+
+    def test_ui_ok_writes_to_injected_stream(self):
+        stream = io.StringIO()
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            UI(stream=stream).ok("done")
+        self.assertIn("done", stream.getvalue())
+        self.assertEqual(captured.getvalue(), "")
 
 
 class OrchestratorTest(unittest.TestCase):
