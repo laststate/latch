@@ -18,6 +18,12 @@
 #define SPOOL_RECORD_COMMITTED 0xa5u
 #define SPOOL_RECORD_ACKED 0x00u
 
+/* ls_spool_append() bounds length to LS_MAX_EVENT_SIZE; the on-disk length
+ * field is 16 bits. Fail the build instead of silently truncating a custom
+ * configuration that exceeds the record format. */
+_Static_assert(LS_MAX_EVENT_SIZE <= UINT16_MAX,
+               "LS_MAX_EVENT_SIZE must fit the 16-bit spool record length");
+
 typedef struct {
     uint32_t magic;
     uint16_t version;

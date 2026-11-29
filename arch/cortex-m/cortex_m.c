@@ -220,6 +220,7 @@ void ls_cortex_m_enable_configurable_faults(bool secure_fault) {
 #else
     (void)secure_fault;
 #endif
+    // NOLINTNEXTLINE(clang-analyzer-core.FixedAddressDereference) - MMIO register
     REG32W(0xe000ed24u) |= mask;
 }
 
@@ -329,7 +330,9 @@ void ls_cortex_m_fault_from_saved(const uint32_t *raw_frame,
     uint32_t exc_return = 0u;
     uint32_t flags = 0u;
     uint32_t stack_usage = 0u;
+    // NOLINTNEXTLINE(clang-analyzer-core.FixedAddressDereference) - MMIO register
     uint32_t cfsr = REG32(0xe000ed28u);
+    // NOLINTNEXTLINE(clang-analyzer-core.FixedAddressDereference) - MMIO register
     uint32_t hfsr = REG32(0xe000ed2cu);
 
     if (saved) {

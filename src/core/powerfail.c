@@ -286,7 +286,9 @@ ls_result_t ls_powerfail_recover(void) {
         .psp = sealed.psp,
         .cfsr = sealed.cfsr,
         .hfsr = sealed.hfsr,
-        .fault_address = sealed.cfsr,
+        /* The fixed seal carries no fault address. CFSR is a status register,
+         * not an address; report unknown rather than publishing a bogus one. */
+        .fault_address = 0u,
     };
     ls_runtime.powerfail_last = (ls_powerfail_seal_info_t){
         .reason = (ls_powerfail_reason_t)sealed.reason,

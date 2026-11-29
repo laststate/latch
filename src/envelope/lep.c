@@ -1386,6 +1386,14 @@ ls_result_t ls_envelope_visit_secure(const uint8_t *data, size_t length, uint8_t
         return visit_payload(data + LS_LEP_HEADER_SIZE, info.payload_length, visitor, context);
     }
 
+    /* A visitor needs the decrypted bytes. Verify-only callers must use
+     * ls_envelope_decrypt_payload(data, length, NULL, 0, &len) or
+     * ls_envelope_verify_auth() instead; passing no workspace here would
+     * otherwise dereference NULL after a successful authentication. */
+    if (!workspace) {
+        return LS_EINVAL;
+    }
+
     size_t plaintext_length = 0;
     result =
         ls_envelope_decrypt_payload(data, length, workspace, workspace_size, &plaintext_length);
@@ -1423,6 +1431,11 @@ ls_result_t ls_envelope_visit_secure_replay(const uint8_t *data, size_t length,
             return LS_EAUTH;
         }
         return visit_payload(data + LS_LEP_HEADER_SIZE, info.payload_length, visitor, context);
+    }
+
+    /* See ls_envelope_visit_secure(): verify-only has a dedicated API. */
+    if (!workspace) {
+        return LS_EINVAL;
     }
 
     size_t plaintext_length = 0u;

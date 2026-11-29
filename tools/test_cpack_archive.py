@@ -19,7 +19,10 @@ from pathlib import Path
 
 
 def run(command: list[str]) -> None:
-    subprocess.run(command, check=True)
+    completed = subprocess.run(command, text=True, capture_output=True)
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "no output")[:1200]
+        raise SystemExit("PACKAGE_CMAKE_ERROR: " + detail.replace("\n", " | "))
 
 
 def main() -> int:
@@ -39,8 +42,25 @@ def main() -> int:
             raise SystemExit(f"expected one packaged CMake config, found {len(prefixes)}")
         prefix = prefixes[0].parents[2]
         build = root / "consumer-build"
-        run(["cmake", "-S", str(args.consumer.resolve()), "-B", str(build),
-             f"-DCMAKE_PREFIX_PATH={prefix}"])
+        # The exported imported locations may live in a config-specific file
+        # (...-targets-debug.cmake) or in the plain targets file. Match the
+        # archive's actual shape instead of assuming --config names a config
+        # the exporter wrote.
+        config_files = []
+        for libdir in ("lib", "lib64"):
+            config_files.extend((prefix / libdir / "cmake/laststate-latch").glob(
+                "laststate-latch-targets-*.cmake"))
+        imported_config = ""
+        if config_files:
+            imported_config = config_files[0].name.split("targets-", 1)[1].removesuffix(".cmake").capitalize()
+        # Accept whatever config the exporter wrote (Debug, Release or none).
+        config_map = "DEBUG;RELEASE;RELWITHDEBINFO;MINSIZEREL;NONE"
+        cmake_argv = ["cmake", "-S", str(args.consumer.resolve()), "-B", str(build),
+                      f"-DCMAKE_PREFIX_PATH={prefix}",
+                      f"-DCMAKE_BUILD_TYPE={imported_config}"]
+        for requested in ("DEBUG", "RELEASE"):
+            cmake_argv.append(f"-DCMAKE_MAP_IMPORTED_CONFIG_{requested}={config_map}")
+        run(cmake_argv)
         run(["cmake", "--build", str(build), "--config", args.config])
         c_program = build / ("c-consumer.exe" if shutil.which("where") else "c-consumer")
         if not c_program.exists() and (build / args.config / "c-consumer.exe").exists():

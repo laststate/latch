@@ -181,6 +181,20 @@ int main(void) {
     CHECK(tlvs > 0u);
     CHECK(ls_envelope_visit_secure(envelope, envelope_length, plaintext, 1u, count_tlv, &tlvs) ==
           LS_ENOSPACE);
+
+    /* Regression: verify-only callers pass NULL. A visiting API must reject
+     * that instead of dereferencing it after the AEAD tag verifies. */
+    ls_envelope_replay_t null_workspace_window;
+    ls_envelope_replay_reset(&null_workspace_window);
+    CHECK(ls_envelope_visit_secure(envelope, envelope_length, NULL, 0u, count_tlv, &tlvs) ==
+          LS_EINVAL);
+    const ls_envelope_replay_t before_rejection = null_workspace_window;
+    CHECK(ls_envelope_visit_secure_replay(envelope, envelope_length, &null_workspace_window, NULL,
+                                          0u, count_tlv, &tlvs) == LS_EINVAL);
+    /* Compare fields, not bytes: the struct has unspecified padding. */
+    CHECK(null_workspace_window.highest_sequence == before_rejection.highest_sequence &&
+          null_workspace_window.seen_sequences == before_rejection.seen_sequences &&
+          null_workspace_window.initialized == before_rejection.initialized);
     for (size_t index = 0; index < plaintext_length; ++index) {
         CHECK(plaintext[index] == 0u);
     }
