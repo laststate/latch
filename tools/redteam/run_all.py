@@ -16,6 +16,7 @@ import json
 import pathlib
 import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 if not __package__:  # allow `python tools/redteam/run_all.py ...`
@@ -23,10 +24,10 @@ if not __package__:  # allow `python tools/redteam/run_all.py ...`
     __package__ = "redteam"
 
 from . import check_project, sim_crypto, sim_faults, sim_lep, sim_replay, sim_storage, sim_transport  # noqa: E402
-from .report import FAIL, SKIP, Result, summary, write_report  # noqa: E402
+from .report import FAIL, PASS, SKIP, Result, summary, write_report  # noqa: E402
 from .runner import run_cmd  # noqa: E402
 from .sim_lep import find_harness  # noqa: E402
-from .ui import UI, base_parser, heavy_timeout  # noqa: E402
+from .ui import DEFAULT_TIMEOUT_S, UI, RowUI, adaptive_workers, base_parser, heavy_timeout  # noqa: E402
 
 REPORT_JSON = pathlib.Path(__file__).with_name("report.json")
 REPORT_MD = pathlib.Path(__file__).with_name("report.md")
@@ -41,7 +42,7 @@ _HARNESS_MODULES = (
     ("storage", sim_storage),
     ("transport", sim_transport),
 )
-_STAGE_COUNT = len(_HARNESS_MODULES) + 2  # whole-project check + fault models
+_STAGE_LABELS = ("check_project", "lep", "crypto", "replay", "storage", "transport", "faults")
 
 
 def _with_disclaimer(payload: dict, *, build_dir: str | None = None,
@@ -172,10 +173,85 @@ def _write_reports(results, *, build_dir: str, harness: str | None) -> dict:
     return payload
 
 
+class _StageUI(RowUI):
+    """RowUI carrying the read-only flags that stage modules inspect."""
+
+    def __init__(self, board, index: int, base: UI):
+        super().__init__(board, index, base)
+        self.no_color = bool(base.no_color)
+        self.quiet = bool(base.quiet)
+
+
+def _stage_outcome(results) -> tuple[str, str]:
+    """Summarise one stage for its worker-board row."""
+    if not results:
+        return SKIP, "no results"
+    counts = summary(results)
+    status = FAIL if counts["fail"] else PASS if counts["pass"] else SKIP
+    detail = (f"{counts['pass']} pass · {counts['fail']} fail"
+              f" · {counts['skip']} skip")
+    return status, detail
+
+
+def run_stages(ui, stages, workers: int, harness: str | None = None,
+               timeout_s: float = DEFAULT_TIMEOUT_S) -> list[Result]:
+    """Dispatch stages in parallel, returning results in canonical stage order."""
+    labels = [label for label, _ in stages]
+    collected: dict[int, list[Result]] = {}
+    with ui.board(len(labels), labels) as board:
+        with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+            futures = {}
+            for index, (label, stage) in enumerate(stages):
+                board.start(index)
+                future = pool.submit(stage, _StageUI(board, index, ui), harness, timeout_s)
+                futures[future] = (index, label)
+            for future in as_completed(futures):
+                index, label = futures[future]
+                try:
+                    stage_results = list(future.result())
+                except Exception as exc:  # a broken stage must not hide siblings
+                    stage_results = [Result(label, FAIL,
+                                            f"{label}: {type(exc).__name__}: {exc}", 0)]
+                board.finish(index, *_stage_outcome(stage_results))
+                collected[index] = stage_results
+    results: list[Result] = []
+    for index in range(len(stages)):
+        results.extend(collected.get(index, []))
+    return results
+
+
+def _print_verbose_table(results) -> None:
+    """Print one bounded table row per Result; only used outside --json."""
+    headers = ("scenario", "status", "detail", "elapsed_ms")
+    rows = [
+        (str(item.name), str(item.status),
+         str(item.detail).replace("|", "\\|").replace("\n", " ")[:_DETAIL_LIMIT],
+         str(int(getattr(item, "elapsed_ms", 0))))
+        for item in results
+    ]
+    widths = [len(header) for header in headers]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], len(cell))
+
+    def line(cells) -> str:
+        return "  " + " | ".join(cell.ljust(widths[i]) for i, cell in enumerate(cells))
+
+    print(line(headers))
+    print("  " + "-|-".join("-" * width for width in widths))
+    for row in rows:
+        print(line(row))
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = base_parser("Run all red-team simulations and write JSON + Markdown reports").parse_args(argv)
+    parser = base_parser("Run all red-team simulations and write JSON + Markdown reports")
+    parser.add_argument("--verbose", action="store_true",
+                        help="print a final per-Result table (suppressed with --json)")
+    parser.add_argument("--workers", type=int, default=None,
+                        help="parallel stage workers (default: adaptive)")
+    args = parser.parse_args(argv)
+    workers = adaptive_workers() if args.workers is None else max(1, args.workers)
     ui = UI(json=args.json, quiet=args.quiet, no_color=args.no_color)
-    stage_ui = UI(json=args.json, quiet=args.quiet or args.json, no_color=args.no_color)
     if not args.json:
         ui.header("red-team simulations")
 
@@ -197,16 +273,15 @@ def main(argv: list[str] | None = None) -> int:
             ui.finish(results)
         return 2
 
-    results: list[Result] = []
-    with ui.progress(_STAGE_COUNT, "red-team") as progress:
-        results.extend(check_project.run(stage_ui, args.timeout))
-        progress.update()
-        for _, module in _HARNESS_MODULES:
-            stage = module.run(stage_ui, harness, args.timeout)
-            results.extend(_apply_skip_reason(stage, reason))
-            progress.update()
-        results.extend(sim_faults.run(stage_ui, build_dir, args.timeout))
-        progress.update()
+    stage_calls = {
+        "check_project": lambda stage_ui, _harness, timeout_s: check_project.run(stage_ui, timeout_s),
+        "faults": lambda stage_ui, _harness, timeout_s: sim_faults.run(stage_ui, build_dir, timeout_s),
+    }
+    for label, module in _HARNESS_MODULES:
+        stage_calls[label] = (lambda stage_ui, stage_harness, timeout_s, module=module:
+                              _apply_skip_reason(module.run(stage_ui, stage_harness, timeout_s), reason))
+    stages = [(label, stage_calls[label]) for label in _STAGE_LABELS]
+    results = run_stages(ui, stages, workers, harness=harness, timeout_s=args.timeout)
 
     counts = summary(results)
     payload = _write_reports(results, build_dir=build_dir, harness=harness)
@@ -214,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     else:
         ui.finish(results)
+        if args.verbose:
+            _print_verbose_table(results)
     return 0 if counts["fail"] == 0 else 1
 
 

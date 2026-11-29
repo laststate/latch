@@ -13,6 +13,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -25,6 +26,16 @@ from .sim_replay import classify_replay
 from .sim_storage import classify_storage
 from .sim_transport import classify_transport
 from .ui import UI, RowUI, adaptive_workers, heavy_timeout
+
+
+def fake_stage(index, delay):
+    """Return a stage callable that sleeps, then reports a single PASS."""
+
+    def stage(ui, harness, timeout_s):
+        time.sleep(delay)
+        return [Result(f"s{index}", "PASS", "")]
+
+    return stage
 
 
 class CoreTest(unittest.TestCase):
@@ -333,6 +344,90 @@ class BoardTest(unittest.TestCase):
 
 
 class OrchestratorTest(unittest.TestCase):
+    def test_parallel_results_keep_stage_order(self):
+        from .run_all import run_stages
+
+        stages = [("s" + str(index), fake_stage(index, delay=(0.3 if index == 0 else 0.0)))
+                  for index in range(3)]
+        results = run_stages(UI(stream=io.StringIO(), json=True), stages, workers=3)
+        self.assertEqual([r.name for r in results], ["s0", "s1", "s2"])
+
+    def test_stage_exception_is_recorded_as_fail(self):
+        from .run_all import run_stages
+
+        def boom(ui, harness, timeout_s):
+            raise RuntimeError("stage exploded")
+
+        results = run_stages(UI(stream=io.StringIO(), json=True),
+                             [("boom", boom)], workers=1)
+        self.assertEqual(summary(results)["fail"], 1)
+        self.assertIn("stage exploded", results[0].detail)
+
+    def test_json_stdout_is_single_object_with_parallel_stages(self):
+        from . import run_all
+
+        calls = []
+
+        def pass_run(*args, **kwargs):
+            calls.append(1)
+            return [Result("probe", "PASS", "")]
+
+        def fake_write(results, *, build_dir, harness):
+            return {
+                "results": [item.to_dict() for item in results],
+                "summary": summary(results),
+                "not_hardware_tested": True,
+            }
+
+        modules = (run_all.check_project, run_all.sim_lep, run_all.sim_crypto,
+                   run_all.sim_replay, run_all.sim_storage, run_all.sim_transport,
+                   run_all.sim_faults)
+        patches = [mock.patch.object(module, "run", side_effect=pass_run) for module in modules]
+        patches += [
+            mock.patch.object(run_all, "_prepare",
+                              return_value=(None, "build/redteam", "harness unavailable: test")),
+            mock.patch.object(run_all, "_write_reports", side_effect=fake_write),
+        ]
+        out = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            with contextlib.redirect_stdout(out):
+                code = run_all.main(["--json"])
+        payload = json.loads(out.getvalue())  # stdout is exactly one JSON object
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["summary"]["fail"], 0)
+        self.assertEqual(len(calls), 7)
+        self.assertTrue(payload["not_hardware_tested"])
+
+    def test_workers_flag_controls_pool_size(self):
+        from . import run_all
+
+        seen = []
+
+        def fake_run_stages(ui, stages, workers, **kwargs):
+            seen.append(workers)
+            return [Result("probe", "PASS", "")]
+
+        with mock.patch.object(run_all, "_prepare", return_value=(None, "build/redteam", "")), \
+             mock.patch.object(run_all, "run_stages", side_effect=fake_run_stages), \
+             mock.patch.object(run_all, "_write_reports", side_effect=lambda results, **kw: {
+                 "results": [], "summary": summary(results), "not_hardware_tested": True,
+             }), contextlib.redirect_stdout(io.StringIO()):
+            code = run_all.main(["--json", "--workers", "1"])
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, [1])
+
+    def test_verbose_table_lists_each_result_with_timing(self):
+        from .run_all import _print_verbose_table
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            _print_verbose_table([Result("probe", "PASS", "ok", 12)])
+        text = out.getvalue()
+        for token in ("scenario", "status", "elapsed_ms", "probe", "PASS", "ok", "12"):
+            self.assertIn(token, text)
+
     def test_report_payload_has_global_not_hardware_tested(self):
         from .run_all import _with_disclaimer
 
