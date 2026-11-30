@@ -17,6 +17,10 @@
 #include "laststate/latch.h"
 #include "laststate/powerfail.h"
 
+/* Bounded nonce history. A period-2 RNG (A,B,A,B) evades a single "last nonce"
+ * guard; the ring keeps the most recent values without allocation. */
+#define LS_NONCE_HISTORY_DEPTH 8u
+
 typedef struct {
     uint32_t at_ms;
     uint16_t message_id;
@@ -161,8 +165,9 @@ typedef struct {
     void *crypto_random_context;
     ls_crypto_provider_t crypto_provider;
     bool has_crypto_provider;
-    uint8_t last_envelope_nonce[LS_XCHACHA20_NONCE_SIZE];
-    bool has_last_envelope_nonce;
+    uint8_t envelope_nonce_history[LS_NONCE_HISTORY_DEPTH][LS_XCHACHA20_NONCE_SIZE];
+    size_t envelope_nonce_count;
+    size_t envelope_nonce_next;
     uint32_t replay_highest;
     uint64_t replay_bitmap;
     size_t spool_high_watermark;

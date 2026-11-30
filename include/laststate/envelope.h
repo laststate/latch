@@ -70,6 +70,10 @@ ls_result_t ls_envelope_validate(const uint8_t *data, size_t length, ls_envelope
 bool ls_envelope_is_truncated(const ls_envelope_info_t *info);
 void ls_envelope_replay_reset(ls_envelope_replay_t *replay);
 bool ls_envelope_replay_accept(ls_envelope_replay_t *replay, uint32_t sequence);
+/* RECEIVE PATH: use ls_envelope_visit_secure() instead. This function bypasses
+ * the reject_plaintext security policy: a plaintext envelope is visited even
+ * when reject_plaintext is armed, so a collector calling this API can ingest
+ * unauthenticated plaintext. It exists for device-side and diagnostics use. */
 ls_result_t ls_envelope_visit(const uint8_t *data, size_t length, ls_tlv_visitor_t visitor,
                               void *context);
 ls_result_t ls_envelope_decrypt_payload(const uint8_t *data, size_t length, uint8_t *plaintext,

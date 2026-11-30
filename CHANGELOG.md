@@ -13,6 +13,8 @@ All notable changes to Latch — embedded failure-capture runtime.
 - Clarified the crypto provider contract: `plaintext == NULL` is a supported verify-only mode, and a provider that cannot implement it must return `LS_ENOTSUP`. Clarified in the Rust crate docs that `Envelope::parse()` checks structure and CRCs only, never HMAC or AEAD tags.
 
 ### Fixed
+- AEAD envelope encoding now keeps an 8-entry nonce history instead of comparing only against the last nonce, so a period-2 RNG (A,B,A,B) is rejected with `LS_EAUTH`. The redteam case `rng-period-2` reproduces the failure before the fix; key rotation still clears the history.
+- `ls_envelope_visit()` now carries an explicit `RECEIVE PATH` warning in `envelope.h` that it bypasses `reject_plaintext`; collectors must use `ls_envelope_visit_secure()`.
 - Added the missing `src/laststate/billing.h` shim so `laststate/billing.h` resolves in the Arduino (`-I lib/latch/src`) and ESP-IDF component layouts, matching every other public header.
 - `ls_envelope_visit_secure()` and `ls_envelope_visit_secure_replay()` now reject a NULL workspace with `LS_EINVAL` instead of dereferencing it after authenticating an encrypted envelope. Verify-only callers should continue to use `ls_envelope_decrypt_payload()` or `ls_envelope_verify_auth()`.
 - Power-fail promotion no longer copies the CFSR status register into the event's `fault_address`; the sealed record carries no fault address, so it now reports zero.

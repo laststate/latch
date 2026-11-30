@@ -57,8 +57,20 @@ an LTS release.
   A collector restart accepts the first envelope from a device again; persist
   `highest_sequence` in the collector if that matters.
 - **`ls_envelope_visit()` ignores `reject_plaintext`.** Collectors must call
-  `ls_envelope_visit_secure()`; the header documents this, but the plain visit
-  remains a footgun for new integrations.
+  `ls_envelope_visit_secure()`; the header now carries an explicit
+  `RECEIVE PATH` warning, and the redteam `plaintext` case asserts that the
+  secure path refuses unauthenticated plaintext. The plain visit remains a
+  footgun for new integrations.
+- **Secure-storage images have no anti-rollback counter.** `load_image()`
+  accepts any generation whose tag verifies; there is no monotonic counter in
+  a secure element or OTP region. An attacker with physical flash access can
+  restore an older, authentic image. The threat model treats physical flash
+  replacement as out of scope; a hardware counter is a v2 design decision and
+  is not implemented.
+- **The payload CRC-32 sits outside the AEAD AAD.** It is checked before the
+  tag, so flipping it yields a rejection (integrity DoS), not plaintext
+  disclosure or a forged authenticated record. Including those four bytes in
+  the AAD is a v2 format change and is deliberately not done in v1.
 - **`spool_append()` accepts plaintext even with a security policy armed.** That
   is deliberate on the device side (capture must not be lost) and shifts
   enforcement to the collector.
