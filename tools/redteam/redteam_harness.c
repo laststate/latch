@@ -10,7 +10,7 @@
 //   <lep|lep-null|crypto|crypto-kat|replay|storage|storage-kat|transport|transport-kat>
 //   <input-file>
 //
-// Input formats (all capped at LS_MAX_EVENT_SIZE bytes):
+// Input formats (read buffer allows real oversize attacks; modes re-check caps):
 //   lep       binary LEP envelope (validation + secure TLV visits)
 //   lep-null  binary encrypted LEP envelope; visit_secure() must reject a
 //             NULL workspace with LS_EINVAL before any decryption
@@ -236,6 +236,20 @@ static ls_result_t fixed_random(void *context, uint8_t *output, size_t length) {
     return LS_OK;
 }
 
+/* Period-2 RNG (A,B,A,B...). A guard that remembers only the last nonce would
+ * accept the third envelope; the history ring must reject it with LS_EAUTH. */
+static ls_result_t period2_random(void *context, uint8_t *output, size_t length) {
+    unsigned int *tick = (unsigned int *)context;
+    if (!output || !tick) {
+        return length == 0u ? LS_OK : LS_EINVAL;
+    }
+    const uint8_t fill = ((*tick)++ & 1u) != 0u ? 0xB0u : 0xA0u;
+    for (size_t index = 0u; index < length; ++index) {
+        output[index] = (uint8_t)(fill + index);
+    }
+    return LS_OK;
+}
+
 static uint32_t read_u32(const uint8_t *data) {
     return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) |
            ((uint32_t)data[3] << 24);
@@ -312,6 +326,21 @@ static ls_result_t run_crypto_kat(const uint8_t *data, size_t length) {
         if (result == LS_OK) {
             size_t second_length = 0u;
             result = build_kat_envelope(&second_length, 2u);
+        }
+        ls_security_clear_key();
+        return result;
+    }
+
+    if (strcmp(name, "rng-period-2") == 0) {
+        unsigned int tick = 0u;
+        ls_security_set_random_provider(period2_random, &tick);
+        size_t first_length = 0u, second_length = 0u, third_length = 0u;
+        result = build_kat_envelope(&first_length, 1u); /* nonce A */
+        if (result == LS_OK) {
+            result = build_kat_envelope(&second_length, 2u); /* nonce B */
+        }
+        if (result == LS_OK) {
+            result = build_kat_envelope(&third_length, 3u); /* nonce A again -> EAUTH */
         }
         ls_security_clear_key();
         return result;
@@ -1173,7 +1202,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "unknown subcommand: %s\n", argv[1]);
         return 2;
     }
-    static uint8_t input[LS_MAX_EVENT_SIZE];
+    /* Oversize attacks need real bytes beyond the runtime cap, not only a
+     * forged declared length. Every mode re-checks its own internal buffer. */
+    static uint8_t input[2u * LS_MAX_EVENT_SIZE + 64u];
     size_t length = 0u;
     ls_result_t result = read_input(argv[2], input, sizeof input, &length);
     if (result == LS_OK) {

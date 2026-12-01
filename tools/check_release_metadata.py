@@ -23,7 +23,11 @@ import pathlib
 import re
 import subprocess
 import sys
-import tomllib
+
+try:  # Python 3.11+; release checks must degrade gracefully on 3.10.
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - exercised on Python 3.10
+    tomllib = None  # type: ignore[assignment]
 
 
 VERSION_PATTERN = re.compile(r"project\(\s*latch\s+VERSION\s+([^\s)]+)", re.IGNORECASE)
@@ -63,10 +67,18 @@ def version_from_json(path: pathlib.Path) -> str:
 
 
 def version_from_cargo(path: pathlib.Path) -> str:
-    try:
-        version = tomllib.loads(read_required(path))["package"]["version"]
-    except (tomllib.TOMLDecodeError, KeyError, TypeError) as error:
-        raise ValueError(f"could not read package.version from {path}") from error
+    text = read_required(path)
+    if tomllib is not None:
+        try:
+            version = tomllib.loads(text)["package"]["version"]
+        except (tomllib.TOMLDecodeError, KeyError, TypeError) as error:
+            raise ValueError(f"could not read package.version from {path}") from error
+    else:
+        # Minimal fallback for Python 3.10, where tomllib does not exist.
+        match = re.search(r'^\s*version\s*=\s*"([^"]+)"\s*(?:#.*)?$', text, re.MULTILINE)
+        if not match:
+            raise ValueError(f"could not read package.version from {path} (no tomllib)")
+        version = match.group(1)
     if not isinstance(version, str) or not version:
         raise ValueError(f"could not read package.version from {path}")
     return version

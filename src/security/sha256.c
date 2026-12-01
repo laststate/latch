@@ -209,8 +209,9 @@ ls_result_t ls_security_set_key(const uint8_t *key, size_t length) {
     ls_secure_zero(ls_runtime.security_key, sizeof ls_runtime.security_key);
     ls_memcpy(ls_runtime.security_key, key, length);
     ls_runtime.security_key_length = length;
-    ls_secure_zero(ls_runtime.last_envelope_nonce, sizeof ls_runtime.last_envelope_nonce);
-    ls_runtime.has_last_envelope_nonce = false;
+    ls_secure_zero(ls_runtime.envelope_nonce_history, sizeof ls_runtime.envelope_nonce_history);
+    ls_runtime.envelope_nonce_count = 0u;
+    ls_runtime.envelope_nonce_next = 0u;
     ls_leave_critical();
     return LS_OK;
 }
@@ -218,8 +219,9 @@ void ls_security_clear_key(void) {
     ls_enter_critical();
     ls_secure_zero(ls_runtime.security_key, sizeof ls_runtime.security_key);
     ls_runtime.security_key_length = 0;
-    ls_secure_zero(ls_runtime.last_envelope_nonce, sizeof ls_runtime.last_envelope_nonce);
-    ls_runtime.has_last_envelope_nonce = false;
+    ls_secure_zero(ls_runtime.envelope_nonce_history, sizeof ls_runtime.envelope_nonce_history);
+    ls_runtime.envelope_nonce_count = 0u;
+    ls_runtime.envelope_nonce_next = 0u;
     ls_leave_critical();
 }
 bool ls_security_enabled(void) {

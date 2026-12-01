@@ -66,6 +66,15 @@ static ls_result_t random_bytes(void *context, uint8_t *output, size_t length) {
     return LS_OK;
 }
 
+static ls_result_t period2_bytes(void *context, uint8_t *output, size_t length) {
+    unsigned int *tick = (unsigned int *)context;
+    const uint8_t fill = ((*tick)++ & 1u) != 0u ? 0xB0u : 0xA0u;
+    for (size_t index = 0; index < length; ++index) {
+        output[index] = (uint8_t)(fill + index);
+    }
+    return LS_OK;
+}
+
 static ls_result_t count_tlv(void *context, uint16_t type, const uint8_t *value, uint16_t length) {
     (void)type;
     (void)value;
@@ -89,8 +98,11 @@ int main(void) {
     uint8_t digest[32];
     memset(key, 0x0b, sizeof(key));
     ls_hmac_sha256(key, sizeof(key), (const uint8_t *)"Hi There", 8u, digest);
-    CHECK(equal_hex(digest, "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
-                    sizeof(digest)));
+    CHECK(equal_hex(
+        digest,
+        "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7", /* KAT known-answer
+                                                                               vector */
+        sizeof(digest)));
 
     uint8_t chacha_key[32];
     uint8_t nonce[12] = {0, 0, 0, 9, 0, 0, 0, 0x4a, 0, 0, 0, 0};
@@ -99,10 +111,13 @@ int main(void) {
         chacha_key[index] = (uint8_t)index;
     }
     ls_chacha20_xor(chacha_key, nonce, 1u, NULL, stream, sizeof(stream));
-    CHECK(equal_hex(stream,
-                    "10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4"
-                    "ed2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e",
-                    sizeof(stream)));
+    CHECK(equal_hex(
+        stream,
+        "10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4" /* KAT known-answer vector
+                                                                           */
+        "ed2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e", /* KAT known-answer
+                                                                                vector */
+        sizeof(stream)));
     CHECK(ls_replay_accept(10u));
     CHECK(!ls_replay_accept(10u));
     CHECK(ls_replay_accept(9u));
@@ -140,6 +155,29 @@ int main(void) {
     uint32_t random_state = 1u;
     ls_security_set_random_provider(random_bytes, &random_state);
     CHECK(ls_security_set_key(chacha_key, sizeof(chacha_key)) == LS_OK);
+
+    /* Nonce history regression: a period-2 RNG repeats nonce A on the third
+     * encode. A single "last nonce" guard would let it through. */
+    unsigned int period_tick = 0u;
+    ls_security_set_random_provider(period2_bytes, &period_tick);
+    uint8_t period_envelope[LS_MAX_EVENT_SIZE];
+    size_t period_length = 0u;
+    ls_event_t period_event = {0};
+    period_event.type = LS_EVENT_ERROR;
+    period_event.priority = LS_PRIORITY_ERROR;
+    period_event.timestamp_ms = 1u;
+    period_event.domain = "test";
+    period_event.code = 7;
+    period_event.severity = LS_SEVERITY_ERROR;
+    period_event.message = "nonce-history";
+    period_event.capture_level = LS_CAPTURE_METADATA;
+    CHECK(ls_envelope_encode(&period_event, period_envelope, sizeof period_envelope, 1u,
+                             &period_length) == LS_OK);
+    CHECK(ls_envelope_encode(&period_event, period_envelope, sizeof period_envelope, 2u,
+                             &period_length) == LS_OK);
+    CHECK(ls_envelope_encode(&period_event, period_envelope, sizeof period_envelope, 3u,
+                             &period_length) == LS_EAUTH);
+    ls_security_set_random_provider(random_bytes, &random_state);
 
     uint8_t envelope[LS_MAX_EVENT_SIZE];
     size_t envelope_length = 0u;

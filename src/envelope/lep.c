@@ -1087,11 +1087,12 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
             ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
             return result;
         }
-        if (ls_runtime.has_last_envelope_nonce &&
-            ls_constant_time_equal(nonce, ls_runtime.last_envelope_nonce,
-                                   LS_XCHACHA20_NONCE_SIZE)) {
-            ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
-            return LS_EAUTH;
+        for (size_t index = 0u; index < ls_runtime.envelope_nonce_count; ++index) {
+            if (ls_constant_time_equal(nonce, ls_runtime.envelope_nonce_history[index],
+                                       LS_XCHACHA20_NONCE_SIZE)) {
+                ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
+                return LS_EAUTH;
+            }
         }
 
         uint32_t key_id = ls_runtime.security_policy.key_id;
@@ -1126,8 +1127,13 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
 
         uint32_t payload_crc = ls_crc32(out + LS_LEP_HEADER_SIZE, metadata_size + payload.length);
         write_u32(out + crc_offset, payload_crc);
-        ls_memcpy(ls_runtime.last_envelope_nonce, nonce, LS_XCHACHA20_NONCE_SIZE);
-        ls_runtime.has_last_envelope_nonce = true;
+        ls_memcpy(ls_runtime.envelope_nonce_history[ls_runtime.envelope_nonce_next], nonce,
+                  LS_XCHACHA20_NONCE_SIZE);
+        ls_runtime.envelope_nonce_next =
+            (ls_runtime.envelope_nonce_next + 1u) % LS_NONCE_HISTORY_DEPTH;
+        if (ls_runtime.envelope_nonce_count < LS_NONCE_HISTORY_DEPTH) {
+            ++ls_runtime.envelope_nonce_count;
+        }
         *length = crc_offset + 4u + authentication_size;
     } else {
         size_t crc_offset = LS_LEP_HEADER_SIZE + payload.length;

@@ -11,6 +11,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import time
@@ -26,6 +27,8 @@ from .sim_replay import classify_replay
 from .sim_storage import classify_storage
 from .sim_transport import classify_transport
 from .ui import UI, RowUI, _ANSI_RE, adaptive_workers, heavy_timeout
+from .sim_lep import FLAG_AUTHENTICATED, FLAG_AEAD, FLAG_ENCRYPTED, FLAG_TRUNCATED
+from .sim_lep import KNOWN_FLAGS, MAX_ASSIGNED_TLV, MAX_EVENT_SIZE
 
 
 def fake_stage(index, delay):
@@ -786,6 +789,29 @@ class DocumentationTest(unittest.TestCase):
         self.assertEqual(workflow.count("--timeout 300"), 2)
 
 
+class ContractDriftTest(unittest.TestCase):
+    def test_host_flags_tlv_and_event_cap_match_public_headers(self):
+        root = pathlib.Path(__file__).resolve().parents[2]
+        envelope = (root / "include/laststate/envelope.h").read_text(encoding="utf-8")
+        config = (root / "include/laststate/config.h").read_text(encoding="utf-8")
+        flags = dict(re.findall(r"^#define\s+LS_ENVELOPE_(\w+)\s+(\d+)u", envelope, re.M))
+        self.assertEqual(int(flags["AUTHENTICATED"]), FLAG_AUTHENTICATED)
+        self.assertEqual(int(flags["ENCRYPTED"]), FLAG_ENCRYPTED)
+        self.assertEqual(int(flags["AEAD"]), FLAG_AEAD)
+        self.assertEqual(int(flags["TRUNCATED"]), FLAG_TRUNCATED)
+        self.assertEqual(
+            KNOWN_FLAGS,
+            sum(int(flags[name]) for name in
+                ("AUTHENTICATED", "ENCRYPTED", "AEAD", "TRUNCATED")),
+        )
+        assigned = [int(value) for value in
+                    re.findall(r"LS_TLV_\w+\s*=\s*(\d+)", envelope)]
+        self.assertEqual(MAX_ASSIGNED_TLV, max(assigned))
+        event_cap = re.search(r"^#define\s+LS_MAX_EVENT_SIZE\s+(\d+)u", config, re.M)
+        self.assertIsNotNone(event_cap)
+        self.assertEqual(MAX_EVENT_SIZE, int(event_cap.group(1)))
+
+
 class _TTY(io.StringIO):
     def isatty(self):
         return True
@@ -794,11 +820,12 @@ class _TTY(io.StringIO):
 class BoardRenderTest(unittest.TestCase):
     def test_stream_board_leaves_no_stale_text(self):
         stream = _TTY()
-        ui = UI(stream=stream, force_render=True)
-        with ui.board(1, ["lep"]) as board:
-            board.result(0, "x" * 120)
-            board.result(0, "short")
-            board.finish(0, "PASS", "short")
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(1, ["lep"]) as board:
+                board.result(0, "x" * 120)
+                board.result(0, "short")
+                board.finish(0, "PASS", "short")
         text = stream.getvalue()
         self.assertNotIn("\x1b[1A", text)
         self.assertNotIn("\x1b[2K", text)
@@ -807,14 +834,16 @@ class BoardRenderTest(unittest.TestCase):
 
     def test_board_redraws_while_stage_is_silent(self):
         stream = _TTY()
-        ui = UI(stream=stream, force_render=True)
-        with ui.board(1, ["check"]) as board:
-            board.start(0)
-            time.sleep(0.30)
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}):
+            ui = UI(stream=stream, force_render=True)
+            with ui.board(1, ["check"]) as board:
+                board.start(0)
+                time.sleep(0.30)
         self.assertGreater(stream.getvalue().count("\r"), 2)
 
     def test_detail_is_clipped_to_terminal_width(self):
-        with mock.patch("tools.redteam.ui.shutil.get_terminal_size",
+        with mock.patch.dict(os.environ, {"CI": "", "NO_COLOR": ""}), \
+             mock.patch("tools.redteam.ui.shutil.get_terminal_size",
                         return_value=os.terminal_size((60, 24))):
             stream = _TTY()
             ui = UI(stream=stream, force_render=True)
