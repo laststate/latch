@@ -8,14 +8,9 @@
 # Heap-free, bounded, deterministic.
 
 #!/usr/bin/env python3
-"""
-One-shot hygiene helper: prepend the canonical LastState file header to source
-files across the repo. Idempotent: skips files that already begin with the
-SPDX identifier. Designed for the latch-hygiene pass described in the session
-log.
+"""Prepend the canonical LastState file header to source files across the repo.
 
-This is a script, not a tool. Run it directly and then delete it (or keep it
-under tools/ if the project wants a repeatable header-bootstrap).
+Idempotent: skips files that already begin with the SPDX identifier.
 """
 
 from __future__ import annotations
