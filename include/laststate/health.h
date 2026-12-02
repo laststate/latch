@@ -47,6 +47,11 @@ void ls_health_set_active_task(const char *name);
 void ls_watchdog_fed(void);
 uint32_t ls_watchdog_last_feed_ms(void);
 void ls_watchdog_checkpoint(uint16_t checkpoint_id);
+/* Watchdog checkpoint with a human-readable label. With
+   LS_ENABLE_WATCHDOG_LABELS the label is recorded as a breadcrumb so a
+   crash shows where it hung; otherwise identical to
+   ls_watchdog_checkpoint. */
+void ls_watchdog_checkpoint_label(uint16_t checkpoint_id, const char *label);
 uint16_t ls_watchdog_last_checkpoint(void);
 void ls_power_sample(const ls_power_sample_t *sample);
 size_t ls_power_sample_count(void);

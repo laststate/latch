@@ -80,6 +80,8 @@ typedef struct {
    the envelope durable. Retry callbacks are called only for EAGAIN or EBUSY. */
 void ls_transport_register(ls_transport_backend_t *transport);
 void ls_transport_clear(void);
+/* Removes a previously registered transport if present. */
+void ls_transport_unregister(ls_transport_backend_t *transport);
 ls_transport_backend_t *ls_transport_select(ls_priority_t priority, size_t event_size);
 bool ls_transport_can_send(const ls_transport_backend_t *transport, size_t event_size);
 bool ls_transport_result_is_retryable(ls_result_t result);

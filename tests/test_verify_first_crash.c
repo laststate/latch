@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2024-2026 LastState Contributors
+// tests/test_verify_first_crash.c
+//
+// B2 guided first-crash self-test: inject -> capture -> spool ->
+// decode -> delivered.
+
+#include <stdint.h>
+#include <string.h>
+
+#include "laststate/latch.h"
+#include "laststate/selftest.h"
+
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            return __LINE__;                                                                       \
+        }                                                                                          \
+    } while (0)
+
+int main(void) {
+    /* not initialized -> EINVAL */
+    ls_verify_report_t report;
+    CHECK(ls_verify_first_crash(&report) == LS_EINVAL);
+    CHECK(report.result == LS_EINVAL);
+
+    static const ls_identity_t identity = {.project_id = "verify",
+                                           .device_id = "host",
+                                           .firmware_build_id = "verify001"};
+    ls_config_t config = {.identity = &identity};
+    CHECK(ls_init(&config) == LS_OK);
+
+    static uint8_t storage_bytes[50000];
+    ls_memory_storage_t memory = {storage_bytes, sizeof storage_bytes};
+    ls_storage_backend_t storage = {.name = "mem",
+                                    .context = &memory,
+                                    .capacity = sizeof storage_bytes,
+                                    .erase_size = 1u,
+                                    .write_size = 1u,
+                                    .read = ls_memory_storage_read,
+                                    .write = ls_memory_storage_write,
+                                    .erase = ls_memory_storage_erase,
+                                    .sync = NULL};
+    memset(storage_bytes, 0xff, sizeof storage_bytes);
+    ls_storage_register(&storage);
+    CHECK(ls_boot() == LS_OK);
+
+    CHECK(ls_verify_first_crash(&report) == LS_OK);
+    CHECK(report.storage_ok);
+    CHECK(report.injected);
+    CHECK(report.captured);
+    CHECK(report.spooled);
+    CHECK(report.decoded);
+    /* delivered only when a transport existed; here a temp verifier is added */
+    CHECK(report.delivered);
+    CHECK(report.result == LS_OK);
+
+    return 0;
+}

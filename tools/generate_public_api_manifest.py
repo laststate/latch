@@ -16,7 +16,7 @@ headers=sorted((root/'include/laststate').glob('*.h'))
 entries=[]; symbols=[]
 for p in headers:
     data=p.read_bytes(); text=data.decode('utf-8')
-    entries.append({'path':str(p.relative_to(root)),'sha256':hashlib.sha256(data).hexdigest()})
+    entries.append({'path':p.relative_to(root).as_posix(),'sha256':hashlib.sha256(data).hexdigest()})
     # Conservative C API inventory: exported ls_* function declarations.
     clean=re.sub(r'/\*.*?\*/','',text,flags=re.S)
     clean=re.sub(r'//.*','',clean)

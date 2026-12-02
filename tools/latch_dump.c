@@ -185,8 +185,134 @@ static const char *tlv_name(uint16_t type) {
         return "environment";
     case LS_TLV_POWERFAIL_SEAL:
         return "powerfail_seal";
+    case LS_TLV_CAPABILITIES:
+        return "capabilities";
     default:
         return "unknown";
+    }
+}
+
+/* plain-language annotation for --explain. */
+static const char *tlv_explanation(uint16_t type) {
+    switch (type) {
+    case LS_TLV_IDENTITY:
+        return "identity: project/device/product/version/build + hardware + bootloader + commit; "
+               "correlates the crash to firmware";
+    case LS_TLV_RESET:
+        return "reset: previous reset reason + raw code + boot count + crash_pending + "
+               "boot_loop/expected";
+    case LS_TLV_EVENT:
+        return "event: type/severity/priority/code/domain/message + timestamps + repeat_count";
+    case LS_TLV_CPU:
+        return "cpu: Cortex-M registers + MSP/PSP + CFSR/HFSR/DFSR/AFSR + fault_address "
+               "(MMFAR/BFAR) "
+               "+ xPSR + FPU + fault kind";
+    case LS_TLV_FAULT:
+        return "fault: fault kind + fingerprint hash";
+    case LS_TLV_BREADCRUMB:
+        return "breadcrumb: category + level + message_id + message + typed kv (i32/u32/bool, "
+               "kv=4)";
+    case LS_TLV_METRIC:
+        return "metric: name + type + current/previous/min/max/avg/sum/count window";
+    case LS_TLV_POWER:
+        return "power: timestamp + vdd_mv + battery_mv + current_ma + temperature_c + charger + "
+               "flags";
+    case LS_TLV_HEALTH:
+        return "health: active task + health snapshot + watchdog last checkpoint/feed";
+    case LS_TLV_ASSERT:
+        return "assert: failed expression + file + line + message";
+    case LS_TLV_PERIPHERAL:
+        return "peripheral: domain + fault + instance + status + address + reg + timeout + "
+               "auxiliary";
+    case LS_TLV_LOG:
+        return "log: message_id + format_id + bounded u32 args";
+    case LS_TLV_MEMORY:
+        return "memory: safe registered region name/hash + address + len + flags + "
+               "(raw|zero|hash); "
+               "secret regions excluded by default";
+    case LS_TLV_STACK:
+        return "stack: bounded stack snapshot (<=LS_STACK_SNAPSHOT_MAX) honoring redaction";
+    case LS_TLV_HEAP:
+        return "heap: free/minimum/largest/allocation_failures/pool_exhaustions";
+    case LS_TLV_CPU64:
+        return "cpu64: RV64 registers + mstatus/mcause/mtval/mepc (LS_ENABLE_WIDE_CONTEXT)";
+    case LS_TLV_BLACKBOX:
+        return "blackbox: bounded postmortem trace ring";
+    case LS_TLV_MISSION:
+        return "mission: mission/dive/node + mode + depth + incident";
+    case LS_TLV_TIME_SYNC:
+        return "time_sync: source + utc_ms_at_sync + monotonic + uncertainty + synchronized; UTC "
+               "BEFORE RESET";
+    case LS_TLV_PROVISIONING:
+        return "provisioning: key/rotation state";
+    case LS_TLV_SUPERVISOR:
+        return "supervisor: alarm bitmask + status";
+    case LS_TLV_ENVIRONMENT:
+        return "environment: pressure/depth/temp/humidity/vibration + flags";
+    case LS_TLV_POWERFAIL_SEAL:
+        return "powerfail_seal: brownout/power-loss/PVD seal + tier";
+    case LS_TLV_CAPABILITIES:
+        return "capabilities: self-describing profile + architecture + compiled-in feature bits "
+               "(which features this firmware has)";
+    default:
+        return "unknown/additive TLV; legacy decoders skip by length";
+    }
+}
+
+/* ls_result_t -> human message + troubleshooting. */
+static const char *ls_result_name(int code) {
+    switch (code) {
+    case LS_OK:
+        return "LS_OK";
+    case LS_EINVAL:
+        return "LS_EINVAL";
+    case LS_ENOSPACE:
+        return "LS_ENOSPACE";
+    case LS_EIO:
+        return "LS_EIO";
+    case LS_ECORRUPT:
+        return "LS_ECORRUPT";
+    case LS_EAGAIN:
+        return "LS_EAGAIN";
+    case LS_ENOTSUP:
+        return "LS_ENOTSUP";
+    case LS_EBUSY:
+        return "LS_EBUSY";
+    case LS_EAUTH:
+        return "LS_EAUTH";
+    case LS_EOVERFLOW:
+        return "LS_EOVERFLOW";
+    default:
+        return "LS_UNKNOWN";
+    }
+}
+static const char *ls_result_troubleshooting(int code) {
+    switch (code) {
+    case LS_OK:
+        return "no action";
+    case LS_EINVAL:
+        return "bad argument/length; check pointer + buffer size + ls_diagnose()";
+    case LS_ENOSPACE:
+        return "buffer/spool too small; raise capacity or lower LS_SPOOL_MAX_RECORDS / event size; "
+               "check LS_DIAG_STORAGE_TOO_SMALL";
+    case LS_EIO:
+        return "I/O failed; check storage/transport sink; retry ls_flush";
+    case LS_ECORRUPT:
+        return "CRC/magic/TLV invalid; check power loss, padding, LS_NOINIT linker .noinit "
+               "section, "
+               "or truncation";
+    case LS_EAGAIN:
+        return "not ready / would block; retry; check transport.available + spool";
+    case LS_ENOTSUP:
+        return "not supported in this build; check profile (LS_PROFILE_*) + compile-time gate";
+    case LS_EBUSY:
+        return "busy/reentrant; retry; don't call Latch from inside a callback/fault path";
+    case LS_EAUTH:
+        return "authentication failed; check key + policy + nonce; not silently downgraded";
+    case LS_EOVERFLOW:
+        return "overflow; check sizes + wraparound-safe arithmetic";
+    default:
+        return "unknown; see LS_ENABLE_* gates + ls_diagnose()";
     }
 }
 
@@ -205,6 +331,15 @@ static ls_result_t print_tlv(void *context, uint16_t type, const uint8_t *value,
     return LS_OK;
 }
 
+static ls_result_t print_tlv_explain(void *context, uint16_t type, const uint8_t *value,
+                                     uint16_t length) {
+    (void)context;
+    printf("  tlv type=%u (%s) length=%u\n", (unsigned)type, tlv_name(type), (unsigned)length);
+    printf("    value_hex=");
+    print_hex(value, length);
+    printf("\n    explain: %s\n", tlv_explanation(type));
+    return LS_OK;
+}
 static ls_result_t validate_tlv(void *context, uint16_t type, const uint8_t *value,
                                 uint16_t length) {
     (void)context;
@@ -242,11 +377,12 @@ static const char *integrity_status(const ls_envelope_info_t *info) {
     return (info->flags & LS_ENVELOPE_AUTHENTICATED) ? "not_verified" : "not_present";
 }
 
-static int dump_envelope(const uint8_t *data, size_t length, int json) {
+static int dump_envelope(const uint8_t *data, size_t length, int json, int explain) {
     ls_envelope_info_t info;
     ls_result_t result = ls_envelope_validate(data, length, &info);
     if (result != LS_OK) {
-        fprintf(stderr, "invalid LEP envelope: %d\n", result);
+        fprintf(stderr, "invalid LEP envelope: %d (%s): %s\\n", result, ls_result_name(result),
+                ls_result_troubleshooting(result));
         return 1;
     }
     if (!json) {
@@ -259,7 +395,7 @@ static int dump_envelope(const uint8_t *data, size_t length, int json) {
             puts("  payload: encrypted (structural metadata only; no decryption key was supplied)");
             return 0;
         }
-        result = ls_envelope_visit(data, length, print_tlv, 0);
+        result = ls_envelope_visit(data, length, explain ? print_tlv_explain : print_tlv, 0);
         if (result != LS_OK) {
             fprintf(stderr, "LEP payload cannot be represented as TLV text: %d\n", result);
             return 1;
@@ -293,6 +429,7 @@ static int dump_envelope(const uint8_t *data, size_t length, int json) {
 int main(int argc, char **argv) {
     int hex_input = 0;
     int json = 0;
+    int explain = 0;
     const char *path = 0;
     for (int index = 1; index < argc; ++index) {
         if (strcmp(argv[index], "--hex") == 0) {
@@ -301,7 +438,7 @@ int main(int argc, char **argv) {
             json = 1;
         } else if (strcmp(argv[index], "--help") == 0 || strcmp(argv[index], "-h") == 0) {
             printf(
-                "usage: latch-dump [--hex] [--json] EVENT\n"
+                "usage: latch-dump [--hex] [--json] [--explain] EVENT\n"
                 "  EVENT is a binary LEP file, a whitespace-tolerant hexadecimal file with --hex,\n"
                 "  or - to read either format from standard input.\n");
             return 0;
@@ -317,7 +454,7 @@ int main(int argc, char **argv) {
         }
     }
     if (!path) {
-        fprintf(stderr, "usage: latch-dump [--hex] [--json] EVENT\n");
+        fprintf(stderr, "usage: latch-dump [--hex] [--json] [--explain] EVENT\n");
         return 2;
     }
     FILE *file = strcmp(path, "-") == 0 ? stdin : fopen(path, "rb");
@@ -343,7 +480,7 @@ int main(int argc, char **argv) {
         free(data);
         return 1;
     }
-    result = dump_envelope(data, length, json);
+    result = dump_envelope(data, length, json, explain);
     free(data);
     return result;
 }

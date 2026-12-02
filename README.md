@@ -20,6 +20,8 @@ ls_metric_u32("battery_mv", 3264);
 ls_capture_message("sensor timeout", LS_SEVERITY_ERROR);
 ```
 
+**See it in 4 minutes without a board** (host-first): `laststate mock` (mock Trace/Relay) + `npx laststate-cli init --target host`, or the [`examples/host`](examples/host) demo; then `laststate verify` for the guided inject->capture->spool->decode->delivered self-test. **Integrate in 10 minutes per board**: [`docs/integrate-in-10-minutes.md`](docs/integrate-in-10-minutes.md); ready-made storage/transports/fault/linker via `include/laststate/board.h`, `fault_handler.h`, `recipes.h`, `linkers/`. Footprint per `LS_PROFILE_*`: [`docs/footprint.md`](docs/footprint.md). Arduino/PlatformIO one-click: [`examples/arduino-one-click`](examples/arduino-one-click), [`examples/platformio-one-click`](examples/platformio-one-click).
+
 Architecture ports capture fault state automatically. On the next boot, `ls_boot()` promotes the retained snapshot into a transactional spool, and normal runtime calls `ls_flush()` to deliver it.
 
 ## Run the host demo

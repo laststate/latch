@@ -27,4 +27,5 @@ void ls_stm32_reset_profile_f4(ls_stm32_reset_port_t *port, volatile uint32_t *r
                                          (low_power_bit),                                          \
                                          0u};                                                      \
     } while (0)
+ls_result_t ls_stm32_install_fault_handler(void);
 #endif

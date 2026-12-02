@@ -85,6 +85,21 @@ void ls_transport_register(ls_transport_backend_t *transport) {
     ls_leave_critical();
 }
 
+void ls_transport_unregister(ls_transport_backend_t *transport) {
+    if (!transport)
+        return;
+    ls_enter_critical();
+    for (size_t index = 0; index < ls_runtime.transport_count; ++index) {
+        if (ls_runtime.transports[index] == transport) {
+            for (size_t shift = index + 1; shift < ls_runtime.transport_count; ++shift)
+                ls_runtime.transports[shift - 1] = ls_runtime.transports[shift];
+            ls_runtime.transport_count--;
+            break;
+        }
+    }
+    ls_leave_critical();
+}
+
 void ls_transport_clear(void) {
     ls_enter_critical();
     ls_runtime.transport_count = 0;

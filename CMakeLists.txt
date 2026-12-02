@@ -10,6 +10,7 @@ if(ESP_PLATFORM)
     src/core/boot.c src/core/build_id.c src/core/policy.c src/core/blackbox.c
     src/core/mission.c src/core/time_sync.c src/core/fingerprint.c src/core/supervisor.c
     src/core/trace.c src/core/provisioning.c src/core/selftest.c src/core/fault_injection.c src/core/ota.c src/core/environment.c src/core/powerfail.c
+    src/board/board.c src/board/storage.c src/board/transport.c src/board/profile.c src/board/board_detect.c src/core/record.c src/core/stack_canary.c src/core/sampler.c src/core/fault_install.c
     src/capture/capture.c src/envelope/lep.c src/envelope/compression.c
     src/spool/spool.c src/storage/memory_storage.c src/storage/storage_sim.c
     src/storage/flash_mirror.c src/storage/wear_level.c src/storage/secure_storage.c
@@ -74,7 +75,9 @@ set(LS_CONFIGURABLE_DEFINITIONS
   LS_MAX_TRANSPORTS LS_MAX_DUMP_REGIONS LS_MAX_REDACTIONS LS_DUMP_REGION_MAX_BYTES
   LS_STACK_SNAPSHOT_MAX LS_SPOOL_MAX_RECORDS LS_SPOOL_RESERVED_CRITICAL LS_SPOOL_RESERVED_EMERGENCY LS_EMERGENCY_STACK_SIZE
   LS_BOOT_LOOP_THRESHOLD LS_BOOT_LOOP_WINDOW_MS LS_BUILD_ID_MAX LS_POLICY_CAPACITY
-  LS_DEDUP_CAPACITY LS_DEDUP_WINDOW_MS LS_BLACKBOX_CAPACITY LS_BLACKBOX_ENVELOPE_MAX LS_SELFTEST_CAPACITY LS_FAULT_INJECTION_CAPACITY LS_MISSION_ID_MAX LS_DIVE_ID_MAX LS_NODE_ID_MAX LS_VEHICLE_MODE_MAX)
+  LS_DEDUP_CAPACITY LS_DEDUP_WINDOW_MS LS_BLACKBOX_CAPACITY LS_BLACKBOX_ENVELOPE_MAX LS_SELFTEST_CAPACITY LS_FAULT_INJECTION_CAPACITY LS_MISSION_ID_MAX LS_DIVE_ID_MAX LS_NODE_ID_MAX LS_VEHICLE_MODE_MAX
+  LS_PROFILE LS_ENABLE_BOARD_HELPERS LS_ENABLE_CAPABILITIES_TLV LS_ENABLE_DEFAULT_REDACTION
+  LS_ENABLE_TYPED_RECORDING LS_ENABLE_WATCHDOG_LABELS LS_ENABLE_STACK_CANARY)
 foreach(definition IN LISTS LS_CONFIGURABLE_DEFINITIONS)
   if(DEFINED ${definition})
     if("${${definition}}" STREQUAL "ON")
@@ -93,7 +96,7 @@ if(LS_COMMERCIAL_PROFILE)
   add_compile_definitions(LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER=1 LS_MIN_CRYPTO_ASSURANCE=3)
 endif()
 
-set(LS_CORE_SOURCES src/core/runtime.c src/core/util.c src/core/memory.c src/core/health.c src/core/peripheral.c src/core/assert.c src/core/log.c src/core/performance.c src/core/boot.c src/core/build_id.c src/core/policy.c src/core/blackbox.c src/core/mission.c src/core/time_sync.c src/core/fingerprint.c src/core/supervisor.c src/core/trace.c src/core/provisioning.c src/core/selftest.c src/core/fault_injection.c src/core/ota.c src/core/environment.c src/core/powerfail.c)
+set(LS_CORE_SOURCES src/core/runtime.c src/core/util.c src/core/memory.c src/core/health.c src/core/peripheral.c src/core/assert.c src/core/log.c src/core/performance.c src/core/boot.c src/core/build_id.c src/core/policy.c src/core/blackbox.c src/core/mission.c src/core/time_sync.c src/core/fingerprint.c src/core/supervisor.c src/core/trace.c src/core/provisioning.c src/core/selftest.c src/core/fault_injection.c src/core/ota.c src/core/environment.c src/core/powerfail.c src/board/board.c src/board/storage.c src/board/transport.c src/board/profile.c src/board/board_detect.c src/core/record.c src/core/stack_canary.c src/core/sampler.c src/core/fault_install.c)
 set(LS_CAPTURE_SOURCES src/capture/capture.c)
 set(LS_ENVELOPE_SOURCES src/envelope/lep.c src/envelope/compression.c)
 set(LS_SPOOL_SOURCES src/spool/spool.c)
@@ -145,7 +148,8 @@ add_library(latch STATIC
   $<TARGET_OBJECTS:latch-core_obj> $<TARGET_OBJECTS:latch-capture_obj>
   $<TARGET_OBJECTS:latch-envelope_obj> $<TARGET_OBJECTS:latch-spool_obj>
   $<TARGET_OBJECTS:latch-storage-memory_obj> $<TARGET_OBJECTS:latch-transport_obj>
-  $<TARGET_OBJECTS:latch-metrics_obj> $<TARGET_OBJECTS:latch-security_obj>)
+  $<TARGET_OBJECTS:latch-metrics_obj> $<TARGET_OBJECTS:latch-security_obj>
+  src/board/transport_stdout.c)
 ls_configure_target(latch)
 add_library(laststate::latch ALIAS latch)
 add_library(latch-cpp INTERFACE)
@@ -165,11 +169,11 @@ if(LS_BUILD_LIBSODIUM_PROVIDER)
   target_link_libraries(latch-crypto-libsodium PUBLIC latch-security PRIVATE ${SODIUM_LIBRARY})
 endif()
 
-add_library(latch-port-stm32 STATIC ports/stm32/stm32_reset.c)
+add_library(latch-port-stm32 STATIC ports/stm32/stm32_reset.c ports/stm32/stm32_fault.c)
 ls_configure_port_target(latch-port-stm32 ports/stm32)
-add_library(latch-port-rp STATIC ports/rp2040/rp_reset.c)
+add_library(latch-port-rp STATIC ports/rp2040/rp_reset.c ports/rp2040/rp_fault.c)
 ls_configure_port_target(latch-port-rp ports/rp2040)
-add_library(latch-port-esp-idf STATIC ports/esp-idf/esp_idf.c)
+add_library(latch-port-esp-idf STATIC ports/esp-idf/esp_idf.c ports/esp-idf/esp32_platform.c)
 ls_configure_port_target(latch-port-esp-idf ports/esp-idf)
 add_library(latch-port-freertos STATIC ports/freertos/freertos_latch.c)
 ls_configure_port_target(latch-port-freertos ports/freertos)
@@ -177,7 +181,7 @@ add_library(latch-port-zephyr STATIC ports/zephyr/zephyr_latch.c ports/zephyr/ze
 ls_configure_port_target(latch-port-zephyr ports/zephyr)
 add_library(latch-port-reset-common STATIC ports/common/reset_reason.c)
 ls_configure_port_target(latch-port-reset-common ports/common)
-add_library(latch-port-nordic STATIC ports/nordic/nrf_reset.c)
+add_library(latch-port-nordic STATIC ports/nordic/nrf_reset.c ports/nordic/nrf_fault.c)
 ls_configure_port_target(latch-port-nordic ports/nordic)
 target_link_libraries(latch-port-nordic PUBLIC latch-port-reset-common)
 add_library(latch-port-nxp STATIC ports/nxp/nxp_reset.c)
@@ -220,7 +224,7 @@ endif()
 
 if(LS_BUILD_CORTEX_M)
   enable_language(ASM)
-  add_library(latch-cortex-m STATIC arch/cortex-m/cortex_m.c arch/cortex-m/cortex_m_fault.S hil/cortex_m_hil.c)
+  add_library(latch-cortex-m STATIC arch/cortex-m/cortex_m.c arch/cortex-m/cortex_m_fault.S hil/cortex_m_hil.c arch/cortex-m/ls_fault_install.c)
   target_include_directories(latch-cortex-m PUBLIC arch/cortex-m hil)
   ls_configure_target(latch-cortex-m)
 endif()
@@ -313,6 +317,34 @@ if(LS_BUILD_TESTS)
   add_executable(latch-boot-tests tests/test_boot.c)
   target_link_libraries(latch-boot-tests PRIVATE latch)
   add_test(NAME latch-boot-tests COMMAND latch-boot-tests)
+  add_executable(latch-board-tests tests/test_board.c)
+  target_link_libraries(latch-board-tests PRIVATE latch)
+  add_test(NAME latch-board-tests COMMAND latch-board-tests)
+  add_executable(latch-capabilities-tests tests/test_capabilities.c)
+  target_link_libraries(latch-capabilities-tests PRIVATE latch)
+  add_test(NAME latch-capabilities-tests COMMAND latch-capabilities-tests)
+  add_executable(latch-redaction-tests tests/test_redaction.c)
+  target_link_libraries(latch-redaction-tests PRIVATE latch)
+  add_test(NAME latch-redaction-tests COMMAND latch-redaction-tests)
+  add_executable(latch-typed-recording-tests tests/test_typed_recording.c src/core/record.c)
+  target_link_libraries(latch-typed-recording-tests PRIVATE latch)
+  target_compile_definitions(latch-typed-recording-tests PRIVATE LS_ENABLE_TYPED_RECORDING=1)
+  target_include_directories(latch-typed-recording-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  add_test(NAME latch-typed-recording-tests COMMAND latch-typed-recording-tests)
+  add_executable(latch-stack-canary-tests tests/test_stack_canary.c src/core/stack_canary.c)
+  target_link_libraries(latch-stack-canary-tests PRIVATE latch)
+  target_compile_definitions(latch-stack-canary-tests PRIVATE LS_ENABLE_STACK_CANARY=1)
+  target_include_directories(latch-stack-canary-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  add_test(NAME latch-stack-canary-tests COMMAND latch-stack-canary-tests)
+  add_executable(latch-sampler-tests tests/test_sampler.c)
+  target_link_libraries(latch-sampler-tests PRIVATE latch)
+  add_test(NAME latch-sampler-tests COMMAND latch-sampler-tests)
+  add_executable(latch-verify-first-crash-tests tests/test_verify_first_crash.c)
+  target_link_libraries(latch-verify-first-crash-tests PRIVATE latch)
+  add_test(NAME latch-verify-first-crash-tests COMMAND latch-verify-first-crash-tests)
+  add_executable(latch-board-detect-tests tests/test_board_detect.c)
+  target_link_libraries(latch-board-detect-tests PRIVATE latch)
+  add_test(NAME latch-board-detect-tests COMMAND latch-board-detect-tests)
   add_executable(latch-core-observability-tests tests/test_core_observability.c)
   target_link_libraries(latch-core-observability-tests PRIVATE latch)
   add_test(NAME latch-core-observability-tests COMMAND latch-core-observability-tests)

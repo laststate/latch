@@ -12,7 +12,9 @@
 #define LASTSTATE_LATCH_H
 
 #include "config.h"
+#include "platform.h"
 #include "identity.h"
+#include "board.h"
 #include "event.h"
 #include "environment.h"
 #include "breadcrumb.h"
@@ -56,25 +58,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-typedef uint32_t (*ls_timestamp_fn)(void *context);
-typedef void (*ls_reset_fn)(void *context);
-typedef void (*ls_critical_fn)(void *context);
-typedef struct {
-    const ls_identity_t *identity;
-    ls_architecture_t architecture;
-    const char *rtos;
-    const char *region;
-    const char *device_group;
-    ls_timestamp_fn timestamp_ms;
-    void *timestamp_context;
-    ls_reset_fn reset;
-    void *reset_context;
-    ls_reset_info_t (*reset_info)(void *context);
-    void *reset_info_context;
-    ls_critical_fn enter_critical;
-    ls_critical_fn leave_critical;
-    void *critical_context;
-} ls_config_t;
 ls_result_t ls_init(const ls_config_t *config);
 ls_result_t ls_boot(void);
 ls_result_t ls_flush(void);

@@ -40,6 +40,7 @@ type u16 LE | length u16 LE | value[length]
 | 21 | SUPERVISOR | no |
 | 22 | ENVIRONMENT | no |
 | 23 | POWERFAIL_SEAL | no |
+| 24 | CAPABILITIES | no |
 | 0x0020–0x0021 | attachment meta/chunk | yes (chunk) |
 | 0x0030 | probe waveform (reserved) | — |
 | 0x8000–0x8FFF | vendor | — |
@@ -166,6 +167,14 @@ Encoding is `1`. Environment flags are bit 0 leak detected, bit 1 water ingress,
 `encoding u8 | reason u8 | tier u8 | vcap_mv u16 | boot_id u32 | fault u32`
 
 Encoding is `1`. Reason values are 1 brownout, 2 power-loss, 3 PVD. Tier values are 0 retained RAM and 1 VBAT backup RAM. Producers emit this TLV only while a promoted power-fail seal is active; see the [power-fail seal](../../docs/powerfail-seal.md) contract. Host-tested only; no physical brownout-HIL evidence yet.
+
+### 24 CAPABILITIES (8 bytes)
+
+`encoding u8 | profile u8 | architecture u8 | reserved u8 | feature_bits u32`
+
+Encoding is `1`. Profile values are 1 minimal, 2 standard, and 3 rich. Architecture mirrors the LEP header architecture id. `feature_bits` is a bit set of the features the producing firmware compiled in: bit 0 breadcrumbs, 1 metrics, 2 logs, 3 power samples, 4 stack snapshot, 5 power-fail seal, 6 wide (RV64) context, 7 board helpers, 8 capabilities TLV itself, 9 default redaction, 10 typed recording, 11 watchdog labels, and 12 stack canary. Consumers preserve unknown bits.
+
+This TLV makes an envelope self-describing: a receiver can tell which features the firmware that produced it actually had, so a missing field is distinguishable from an unsupported feature. Producers emit it only when the firmware was compiled with the capabilities feature enabled; legacy decoders skip it by length.
 
 ## References
 
