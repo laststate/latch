@@ -21,6 +21,7 @@
 static ls_result_t noop_send(void *c, const uint8_t *d, size_t n) {
     (void)c; (void)d; (void)n; return LS_OK;
 }
+static ls_result_t noop_selftest(void *c) { (void)c; return LS_OK; }
 int main(void) {
     /* not initialized -> EINVAL */
     ls_verify_report_t report;
@@ -66,7 +67,8 @@ int main(void) {
     /* register then unregister to hit shift + match */
     /* selftest still works independently */
     { ls_selftest_report_t r; (void)ls_selftest_run(&r); (void)ls_selftest_run(NULL); (void)ls_selftest_register(NULL);
-        (void)ls_selftest_register(&(ls_selftest_case_t){0}); ls_selftest_clear(); }
+        (void)ls_selftest_register(&(ls_selftest_case_t){0});
+        (void)ls_selftest_register(&(ls_selftest_case_t){.id=1u, .run=noop_selftest, .name=NULL}); ls_selftest_clear(); }
     /* spool baseline unavailable -> LS_EIO */
     /* (covered by error-path test where storage invalid) */
     /* error paths */
