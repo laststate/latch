@@ -11,6 +11,18 @@ family-wide safety certification.
 | ESP32 | ESP32-D0WD-V3 rev 3.1 / ESP32 DevKit (4 MB flash) | ESP-IDF 5.5.0 | ⚠️ Integration boundary | ✅ Qualified | Qualified (limited scope) | [2026-07-29](../hil/esp32_relay/EVIDENCE.md) |
 <!-- qualification-matrix:end -->
 
+## Integration experience: host-verified, physical qualification pending
+
+The `feat/integration-experience` golden path (ready per-board storage /
+transport, one-call fault install, profiles, diagnostics, capabilities TLV,
+default redaction, etc.) is **host/emulator-tested and CI-green**, **not
+physically qualified**. The **new per-board adapters are `not hardware-tested`.**
+Only the **ESP32-D0WD-V3 rev 3.1 / ESP-IDF 5.5.0** entry below (2026-07-29,
+**older capture path**) remains physically qualified; **no other row is
+promoted**, and no row was changed by this work. Community physical evidence is
+collected in [Community HIL validation](hil-community-validation.md); promotion
+is a maintainer action, never automatic.
+
 ## Evidence rules
 
 - **Qualified** requires a dated, reviewable physical HIL record for the exact

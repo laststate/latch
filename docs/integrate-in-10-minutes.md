@@ -5,6 +5,16 @@ Everything is heap-free, bounded, compile-time-gated. NOT hardware-tested
 unless a port says it is; only **ESP32** is physically qualified. New
 helpers are opt-in via `LS_PROFILE_*`; `LS_CONSTRAINED_PROFILE` stays tiny.
 
+## On real hardware (physical qualification pending)
+
+The host quickstart above is the **verified** path. **On real hardware**, the
+per-board golden path (ESP32 / STM32 / RP2040 / nRF) is **host-verified and
+CI-green but awaiting physical qualification**. Run it on your board and submit
+evidence: [Community HIL validation](hil-community-validation.md). Only the
+ESP32 fixture (2026-07-29, older path) is **physically qualified** today; the
+new adapters are `not hardware-tested`. Host-first `laststate mock` /
+`laststate verify` works with no board.
+
 ## 0. Host, no board, 4 minutes
 
 ```sh
