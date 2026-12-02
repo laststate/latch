@@ -32,6 +32,8 @@ ls_result_t ls_dump_region_register(const char *name, const void *address, size_
                                     uint32_t flags);
 void ls_memory_exclude(const void *address, size_t length);
 ls_result_t ls_memory_redact(const void *address, size_t length, ls_redaction_mode_t mode);
+/* Returns the matching mode + sets *matched; LS_REDACT_ZERO when unlisted. */
+ls_redaction_mode_t ls_redaction_for(const void *address, size_t length, bool *matched);
 ls_result_t ls_stack_bounds_set(const void *lower, const void *upper);
 #if LS_ENABLE_STACK_CANARY
 /* Per-task stack canary. arm() writes `canary_value` at
