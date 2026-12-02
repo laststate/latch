@@ -1127,8 +1127,8 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
 
         uint32_t payload_crc = ls_crc32(out + LS_LEP_HEADER_SIZE, metadata_size + payload.length);
         write_u32(out + crc_offset, payload_crc);
-        ls_memcpy(ls_runtime.envelope_nonce_history[ls_runtime.envelope_nonce_next],
-                  nonce, LS_XCHACHA20_NONCE_SIZE);
+        ls_memcpy(ls_runtime.envelope_nonce_history[ls_runtime.envelope_nonce_next], nonce,
+                  LS_XCHACHA20_NONCE_SIZE);
         ls_runtime.envelope_nonce_next =
             (ls_runtime.envelope_nonce_next + 1u) % LS_NONCE_HISTORY_DEPTH;
         if (ls_runtime.envelope_nonce_count < LS_NONCE_HISTORY_DEPTH) {

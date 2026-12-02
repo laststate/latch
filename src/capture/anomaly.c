@@ -40,7 +40,6 @@
 
 static bool anomaly_enabled = false;
 
-// Initialize anomaly detection
 void anomaly_init(void) {
 #if LS_ENABLE_ANOMALY
     anomaly_enabled = true;
@@ -49,7 +48,6 @@ void anomaly_init(void) {
 #endif
 }
 
-// Check battery voltage anomaly
 bool anomaly_check_battery(uint16_t voltage_mv) {
     if (!anomaly_enabled)
         return false;
@@ -63,7 +61,6 @@ bool anomaly_check_battery(uint16_t voltage_mv) {
     return false;
 }
 
-// Check temperature anomaly
 bool anomaly_check_temperature(int16_t temp_c) {
     if (!anomaly_enabled)
         return false;
@@ -77,7 +74,6 @@ bool anomaly_check_temperature(int16_t temp_c) {
     return false;
 }
 
-// Check voltage anomaly
 bool anomaly_check_voltage(uint32_t voltage_uv) {
     if (!anomaly_enabled)
         return false;
@@ -91,7 +87,6 @@ bool anomaly_check_voltage(uint32_t voltage_uv) {
     return false;
 }
 
-// Check current anomaly
 bool anomaly_check_current(uint16_t current_ma) {
     if (!anomaly_enabled)
         return false;
@@ -105,17 +100,14 @@ bool anomaly_check_current(uint16_t current_ma) {
     return false;
 }
 
-// Set anomaly enabled state (for runtime toggle)
 void anomaly_set_enabled(bool enabled) {
     anomaly_enabled = enabled;
 }
 
-// Check if anomaly detection is enabled
 bool anomaly_is_enabled(void) {
     return anomaly_enabled;
 }
 
-// Get anomaly flag value for LEP envelope
 uint16_t anomaly_get_envelope_flag(void) {
 #if LS_ENABLE_ANOMALY
     return 0x2000; // bit 13: ANOMALY

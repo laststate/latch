@@ -335,12 +335,12 @@ static ls_result_t run_crypto_kat(const uint8_t *data, size_t length) {
         unsigned int tick = 0u;
         ls_security_set_random_provider(period2_random, &tick);
         size_t first_length = 0u, second_length = 0u, third_length = 0u;
-        result = build_kat_envelope(&first_length, 1u);  /* nonce A */
+        result = build_kat_envelope(&first_length, 1u); /* nonce A */
         if (result == LS_OK) {
             result = build_kat_envelope(&second_length, 2u); /* nonce B */
         }
         if (result == LS_OK) {
-            result = build_kat_envelope(&third_length, 3u);  /* nonce A again -> EAUTH */
+            result = build_kat_envelope(&third_length, 3u); /* nonce A again -> EAUTH */
         }
         ls_security_clear_key();
         return result;

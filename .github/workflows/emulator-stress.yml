@@ -17,7 +17,7 @@ permissions:
 jobs:
   cortex-m-qemu:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install gcc-arm-none-eabi and qemu
@@ -25,8 +25,12 @@ jobs:
         run: |
           set -euo pipefail
           opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60)
+          # gcc-arm-none-eabi recommends libstdc++-arm-none-eabi-newlib (~500 MB),
+          # which the freestanding fixtures do not use. Skipping recommends keeps
+          # the download small enough to finish on a slow mirror; the longer
+          # install timeout covers the remaining packages.
           for attempt in 1 2 3; do
-            if timeout 90 sudo apt-get update "${opts[@]}" && timeout 240 sudo apt-get install -y "${opts[@]}" gcc-arm-none-eabi qemu-system-arm; then
+            if timeout 90 sudo apt-get update "${opts[@]}" && timeout 600 sudo apt-get install -y --no-install-recommends "${opts[@]}" gcc-arm-none-eabi qemu-system-arm; then
               exit 0
             fi
             echo "apt attempt ${attempt}/3 failed, retrying in 15s..." >&2
