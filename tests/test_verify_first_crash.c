@@ -42,6 +42,8 @@ int main(void) {
                                     .erase = ls_memory_storage_erase,
                                     .sync = NULL};
     memset(storage_bytes, 0xff, sizeof storage_bytes);
+    /* no storage registered yet -> EINVAL */
+    { ls_verify_report_t r; CHECK(ls_verify_first_crash(&r) == LS_EINVAL); }
     ls_storage_register(&storage);
     CHECK(ls_boot() == LS_OK);
 
