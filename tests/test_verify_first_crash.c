@@ -18,6 +18,9 @@
         }                                                                                          \
     } while (0)
 
+static ls_result_t noop_send(void *c, const uint8_t *d, size_t n) {
+    (void)c; (void)d; (void)n; return LS_OK;
+}
 int main(void) {
     /* not initialized -> EINVAL */
     ls_verify_report_t report;
@@ -49,10 +52,16 @@ int main(void) {
 
     /* transport_unregister removes a registered transport */
     {
+        ls_transport_backend_t extra = {.name = "x", .send = noop_send, .available = (bool (*)(void *))0, .max_payload = (size_t (*)(void *))0};
+        ls_transport_register(&extra);
+        ls_transport_unregister(&extra);
+    }
+    {
         ls_transport_register(NULL);
         ls_transport_unregister(NULL);
         ls_transport_unregister(&(ls_transport_backend_t){0}); /* not found */
     }
+    /* register then unregister to hit shift + match */
     /* selftest still works independently */
     { ls_selftest_report_t r; (void)ls_selftest_run(&r); (void)ls_selftest_run(NULL); (void)ls_selftest_register(NULL); ls_selftest_clear(); }
     /* spool baseline unavailable -> LS_EIO */
