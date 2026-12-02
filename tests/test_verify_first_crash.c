@@ -46,7 +46,7 @@ int main(void) {
     CHECK(ls_boot() == LS_OK);
 
     /* selftest still works independently */
-    { ls_selftest_report_t r; (void)ls_selftest_run(&r); (void)ls_selftest_register(NULL); ls_selftest_clear(); }
+    { ls_selftest_report_t r; (void)ls_selftest_run(&r); (void)ls_selftest_run(NULL); (void)ls_selftest_register(NULL); ls_selftest_clear(); }
     /* spool baseline unavailable -> LS_EIO */
     /* (covered by error-path test where storage invalid) */
     /* error paths */
