@@ -148,9 +148,12 @@ add_library(latch STATIC
   $<TARGET_OBJECTS:latch-core_obj> $<TARGET_OBJECTS:latch-capture_obj>
   $<TARGET_OBJECTS:latch-envelope_obj> $<TARGET_OBJECTS:latch-spool_obj>
   $<TARGET_OBJECTS:latch-storage-memory_obj> $<TARGET_OBJECTS:latch-transport_obj>
-  $<TARGET_OBJECTS:latch-metrics_obj> $<TARGET_OBJECTS:latch-security_obj>
-  src/board/transport_stdout.c)
+  $<TARGET_OBJECTS:latch-metrics_obj> $<TARGET_OBJECTS:latch-security_obj>)
 ls_configure_target(latch)
+# Host-only stdout transport; not freestanding/embedded.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT ESP_PLATFORM)
+  target_sources(latch PRIVATE src/board/transport_stdout.c)
+endif()
 add_library(laststate::latch ALIAS latch)
 add_library(latch-cpp INTERFACE)
 target_include_directories(latch-cpp INTERFACE
