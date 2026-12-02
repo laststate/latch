@@ -121,7 +121,6 @@ static int emit_and_count(void) {
 int main(void) {
 #if LS_ENABLE_DEFAULT_REDACTION
     CHECK((ls_capabilities_feature_bits() & LS_CAPABILITY_DEFAULT_REDACTION) != 0u);
-    /* Only the single explicitly-safe, non-sensitive, non-excluded region is emitted. */
     CHECK(emit_and_count() == 1);
 #endif
     return 0;
