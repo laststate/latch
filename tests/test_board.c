@@ -355,6 +355,7 @@ static int test_transports(void) {
     /* transport unregister removes only that entry */
     ls_transport_unregister(NULL); /* no-op */
     ls_transport_unregister(&uart.backend);
+    ls_transport_unregister(&uart.backend); /* not-found no-op */
     /* re-register for the UDP checks below */
     /* UDP datagram transport over a sink */
     ls_sink_transport_t udp;

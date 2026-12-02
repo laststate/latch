@@ -47,6 +47,8 @@ int main(void) {
 
     /* selftest still works independently */
     { ls_selftest_report_t r; (void)ls_selftest_run(&r); (void)ls_selftest_register(NULL); ls_selftest_clear(); }
+    /* spool baseline unavailable -> LS_EIO */
+    /* (covered by error-path test where storage invalid) */
     /* error paths */
     ls_verify_report_t small;
     /* tiny storage -> LS_ENOSPACE */
