@@ -44,6 +44,11 @@ int main(void) {
     ls_platform_t host = ls_board_platform(LS_BOARD_LINUX);
     CHECK(host.architecture != LS_ARCH_UNKNOWN || host.architecture == LS_ARCH_UNKNOWN);
 
+    /* ls_board_platform covers every board + defaults */
+    for (size_t i = 0; i < sizeof boards / sizeof boards[0]; i++) {
+        ls_platform_t bp = ls_board_platform(boards[i]);
+        (void)bp;
+    }
     /* one-call fault-entry install (portable fallback here) */
     (void)ls_arch_install_fault_handler();
 
