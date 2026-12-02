@@ -6,8 +6,8 @@
 #include "laststate/board.h"
 #include "laststate/fault_handler.h"
 
-static ls_identity_t id = {.project_id="arduino", .device_id="ard-001",
-                           .firmware_build_id="ard-0001"};
+static ls_identity_t id = {
+    .project_id = "arduino", .device_id = "ard-001", .firmware_build_id = "ard-0001"};
 static uint8_t spool[16 * 1024];
 static ls_retained_storage_t retained;
 static ls_sink_transport_t serial_tx;
@@ -18,15 +18,21 @@ static ls_result_t serial_write(void *ctx, const uint8_t *data, size_t len) {
     Serial.write(data, len);
     return LS_OK;
 }
-static uint32_t now_ms(void *ctx) { (void)ctx; return (uint32_t)millis(); }
+static uint32_t now_ms(void *ctx) {
+    (void)ctx;
+    return (uint32_t)millis();
+}
 
 void setup() {
     Serial.begin(115200);
-    ls_platform_t p = {0}; p.timestamp_ms = now_ms;
+    ls_platform_t p = {0};
+    p.timestamp_ms = now_ms;
     p.architecture = ls_board_platform(ls_board_detect()).architecture;
-    ls_arch_install_fault_handler();              // one-call fault entry (no-op where N/A)
-    ls_config_t cfg; ls_default_config(&cfg, &id, &p);
-    if (ls_init(&cfg) != LS_OK) return;
+    ls_arch_install_fault_handler(); // one-call fault entry (no-op where N/A)
+    ls_config_t cfg;
+    ls_default_config(&cfg, &id, &p);
+    if (ls_init(&cfg) != LS_OK)
+        return;
     if (ls_retained_ram_storage(&retained, spool, sizeof spool) == LS_OK)
         ls_storage_register(&retained.backend);
     if (ls_uart_transport(&serial_tx, serial_write, NULL) == LS_OK)
@@ -46,6 +52,7 @@ void loop() {
         // print decoded envelope hint:
         Serial.println("# pipe captured bytes to: latch-dump --explain -");
         // ...crash...
-        while (1) { }   // simulate crash; on real boards call abort()/force fault
+        while (1) {
+        } // simulate crash; on real boards call abort()/force fault
     }
 }
