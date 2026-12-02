@@ -26,6 +26,40 @@
 #endif
 #endif
 
+/*
+ * Feature profiles. A profile selects the compiled-in helper set so an
+ * integrator picks one size/feature trade-off instead of hand-tuning a
+ * dozen knobs.
+ *
+ *   LS_PROFILE_MINIMAL   - the crash path and nothing else.
+ *   LS_PROFILE_STANDARD  - the default: crash path plus the ready-made
+ *                          board helpers (storage, transports, platform
+ *                          defaults, diagnostics).
+ *   LS_PROFILE_RICH      - everything, including the self-describing
+ *                          capabilities TLV, typed recording macros, and
+ *                          the richer debug context.
+ *
+ * The constrained profile is a separate axis: it stays minimal no
+ * matter which profile is selected, because it exists to fit tiny
+ * parts.
+ */
+#define LS_PROFILE_MINIMAL 1u
+#define LS_PROFILE_STANDARD 2u
+#define LS_PROFILE_RICH 3u
+
+#ifndef LS_PROFILE
+#if LS_CONSTRAINED_PROFILE
+#define LS_PROFILE LS_PROFILE_MINIMAL
+#else
+#define LS_PROFILE LS_PROFILE_STANDARD
+#endif
+#endif
+
+#if LS_PROFILE != LS_PROFILE_MINIMAL && LS_PROFILE != LS_PROFILE_STANDARD &&                       \
+    LS_PROFILE != LS_PROFILE_RICH
+#error "LS_PROFILE must be LS_PROFILE_MINIMAL, LS_PROFILE_STANDARD, or LS_PROFILE_RICH"
+#endif
+
 #if LS_CONSTRAINED_PROFILE
 #ifndef LS_ENABLE_BREADCRUMBS
 #define LS_ENABLE_BREADCRUMBS 0
@@ -174,6 +208,73 @@
  * bounded .noinit sidecar in addition to the portable minimal snapshot. */
 #ifndef LS_ENABLE_WIDE_CONTEXT
 #define LS_ENABLE_WIDE_CONTEXT 0
+#endif
+
+/*
+ * Profile-derived feature gates. Each one may still be overridden
+ * explicitly by the build system, but the profile picks the default so
+ * the common case needs no configuration at all.
+ */
+#ifndef LS_ENABLE_BOARD_HELPERS
+#if LS_PROFILE >= LS_PROFILE_STANDARD
+#define LS_ENABLE_BOARD_HELPERS 1
+#else
+#define LS_ENABLE_BOARD_HELPERS 0
+#endif
+#endif
+
+#ifndef LS_ENABLE_CAPABILITIES_TLV
+#if LS_PROFILE >= LS_PROFILE_STANDARD
+#define LS_ENABLE_CAPABILITIES_TLV 1
+#else
+#define LS_ENABLE_CAPABILITIES_TLV 0
+#endif
+#endif
+
+#ifndef LS_ENABLE_DEFAULT_REDACTION
+#if LS_PROFILE >= LS_PROFILE_STANDARD
+#define LS_ENABLE_DEFAULT_REDACTION 1
+#else
+#define LS_ENABLE_DEFAULT_REDACTION 0
+#endif
+#endif
+
+#ifndef LS_ENABLE_TYPED_RECORDING
+#if LS_PROFILE >= LS_PROFILE_RICH
+#define LS_ENABLE_TYPED_RECORDING 1
+#else
+#define LS_ENABLE_TYPED_RECORDING 0
+#endif
+#endif
+
+#ifndef LS_ENABLE_WATCHDOG_LABELS
+#if LS_PROFILE >= LS_PROFILE_RICH
+#define LS_ENABLE_WATCHDOG_LABELS 1
+#else
+#define LS_ENABLE_WATCHDOG_LABELS 0
+#endif
+#endif
+
+#ifndef LS_ENABLE_STACK_CANARY
+#if LS_PROFILE >= LS_PROFILE_RICH
+#define LS_ENABLE_STACK_CANARY 1
+#else
+#define LS_ENABLE_STACK_CANARY 0
+#endif
+#endif
+
+/* Actionable configuration errors: each one names the knob that has to
+   change instead of failing later with a confusing runtime symptom. */
+#if LS_PROFILE == LS_PROFILE_RICH && !LS_ENABLE_CAPABILITIES_TLV
+#error "LS_PROFILE_RICH requires LS_ENABLE_CAPABILITIES_TLV=1 (the rich profile self-describes)"
+#endif
+
+#if LS_ENABLE_STACK_CANARY && !LS_ENABLE_STACK_SNAPSHOT
+#error "LS_ENABLE_STACK_CANARY requires LS_ENABLE_STACK_SNAPSHOT=1"
+#endif
+
+#if LS_ENABLE_TYPED_RECORDING && (!LS_ENABLE_BREADCRUMBS || !LS_ENABLE_METRICS)
+#error "LS_ENABLE_TYPED_RECORDING requires LS_ENABLE_BREADCRUMBS=1 and LS_ENABLE_METRICS=1"
 #endif
 
 #ifndef LS_BREADCRUMB_CAPACITY

@@ -51,6 +51,7 @@ ls_result_t ls_stack_bounds_set(const void *lower, const void *upper) {
     ls_runtime.stack_upper = (const uint8_t *)upper;
     return LS_OK;
 }
+
 ls_result_t ls_capture_coredump(ls_capture_level_t level) {
     if (level < LS_CAPTURE_METADATA || level > LS_CAPTURE_FULL)
         return LS_EINVAL;

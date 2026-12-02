@@ -100,3 +100,30 @@ and marks the CPU64 extension unavailable rather than silently truncating
 ## Reproducible evidence
 
 Attach the generated JSON/Markdown report to a board qualification or release record together with the commit, compiler version, link map, CMake/cache configuration and linker script. A changed compiler, optimization mode or enabled feature requires a new report. This makes footprint claims reviewable instead of turning a single benchmark into a compatibility promise.
+
+
+## Per-profile table (LS_PROFILE_MINIMAL / STANDARD / RICH)
+
+The new `LS_PROFILE_*` axis selects the compiled-in helper set (see
+`config.h`; `LS_CONSTRAINED_PROFILE` stays tiny independently).
+`docs/footprint.md` baselines above are the historical measurement; the
+table below is generated on this checkout and is **not hardware-tested**.
+
+Reference `arm-cortex-m4`, `liblatch.a`, `arm-none-eabi-size` +
+`measure_footprint.py`. Flash = `.text+.data`; RAM = `.data+.bss`
+(archive-member aggregate, not final linked firmware):
+
+| profile | flash estimate | static RAM estimate |
+| --- | ---: | ---: |
+| `LS_PROFILE_MINIMAL` (1) | ~40,065 B | ~15,344 B |
+| `LS_PROFILE_STANDARD` (2, default) | ~43,103 B | ~15,344 B |
+| `LS_PROFILE_RICH` (3) | ~43,663 B | ~15,599 B |
+
+Emit it yourself:
+
+```sh
+python tools/footprint_table.py --tool arm-none-eabi-size --target arm-cortex-m4
+```
+
+(static RAM excludes your `.noinit` retained region + `ls_storage_required_size()`
+spool; see `linkers/`. CI keeps a 128 KiB Cortex-M budget.)

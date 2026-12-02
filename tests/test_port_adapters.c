@@ -77,6 +77,9 @@ int main(void) {
     CHECK(ls_rp_reset_info(&rp).reason == LS_RESET_WATCHDOG);
 
     CHECK(ls_esp_idf_reset_info(NULL).reason == LS_RESET_UNKNOWN);
+    /* ready-made ESP32 platform (host stub; not hardware-tested) */
+    ls_platform_t esp32 = ls_esp32_platform();
+    (void)esp32;
 
 #if !defined(__ZEPHYR__)
     ls_zephyr_ble_transport_t ble = {0};

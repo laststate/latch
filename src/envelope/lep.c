@@ -9,6 +9,7 @@
 // Heap-free, bounded, deterministic.
 
 #include "../core/internal.h"
+#include "laststate/board.h"
 #include "laststate/envelope.h"
 
 _Static_assert(LS_PROTOCOL_VERSION == LS_LEP_CURRENT_VERSION,
@@ -804,6 +805,19 @@ static ls_result_t put_memory(ls_writer_t *writer, const ls_event_t *event, bool
                 mark_truncated(truncated);
                 continue;
             }
+#if LS_ENABLE_DEFAULT_REDACTION
+            /* Secret regions are excluded by default unless an explicit
+               redaction policy says how to emit them (e.g. as a hash). */
+            if (!matched && (region->flags & LS_DUMP_SENSITIVE)) {
+                mark_truncated(truncated);
+                continue;
+            }
+            /* LS_DUMP_HASH regions are emitted as a hash, never raw. */
+            if (!matched && (region->flags & LS_DUMP_HASH)) {
+                mode = LS_REDACT_HASH;
+                matched = true;
+            }
+#endif
 
             uint8_t value[LS_DUMP_REGION_MAX_BYTES + 48u];
             ls_writer_t nested = {value, sizeof(value), 0};
@@ -862,9 +876,34 @@ static ls_result_t put_memory(ls_writer_t *writer, const ls_event_t *event, bool
             if (result == LS_OK) {
                 result = ls_writer_u32(&nested, (uint32_t)length);
             }
+#if LS_ENABLE_DEFAULT_REDACTION
+            if (result == LS_OK) {
+                /* Stack bytes honor the redaction list; secrets on the
+                   stack are never emitted raw by default. */
+                bool stack_matched = false;
+                ls_redaction_mode_t stack_mode =
+                    ls_redaction_for((const void *)stack_pointer, length, &stack_matched);
+                if (stack_matched && stack_mode == LS_REDACT_EXCLUDE) {
+                    mark_truncated(truncated);
+                } else if (stack_matched) {
+                    /* ZERO, or HASH on a raw stack range: emit zeros,
+                       never the secret bytes. */
+                    uint8_t zero[32] = {0};
+                    size_t remaining = length;
+                    while (remaining && result == LS_OK) {
+                        size_t chunk = remaining > sizeof(zero) ? sizeof(zero) : remaining;
+                        result = ls_writer_write(&nested, zero, chunk);
+                        remaining -= chunk;
+                    }
+                } else {
+                    result = ls_writer_write(&nested, (const void *)stack_pointer, length);
+                }
+            }
+#else
             if (result == LS_OK) {
                 result = ls_writer_write(&nested, (const void *)stack_pointer, length);
             }
+#endif
             if (result == LS_ENOSPACE) {
                 mark_truncated(truncated);
             } else if (result != LS_OK) {
@@ -974,10 +1013,34 @@ static ls_result_t put_powerfail_seal(ls_writer_t *writer, bool *truncated) {
 #endif
 }
 
+static ls_result_t put_capabilities(ls_writer_t *writer, bool *truncated) {
+#if LS_ENABLE_CAPABILITIES_TLV
+    /* 8-byte value, always complete: no partial-write path. */
+    uint8_t value[8];
+    uint32_t feature_bits = ls_capabilities_feature_bits();
+    value[0] = 1u; /* encoding */
+    value[1] = ls_profile_id();
+    value[2] = (uint8_t)ls_runtime.config.architecture;
+    value[3] = 0u; /* reserved */
+    value[4] = (uint8_t)(feature_bits & 0xffu);
+    value[5] = (uint8_t)((feature_bits >> 8u) & 0xffu);
+    value[6] = (uint8_t)((feature_bits >> 16u) & 0xffu);
+    value[7] = (uint8_t)((feature_bits >> 24u) & 0xffu);
+    return put_optional_tlv(writer, LS_TLV_CAPABILITIES, value, 8u, truncated);
+#else
+    (void)writer;
+    (void)truncated;
+    return LS_OK;
+#endif
+}
+
 static ls_result_t put_payload(ls_writer_t *writer, const ls_event_t *event, bool *truncated) {
     ls_result_t result = put_identity(writer, truncated);
     if (result == LS_OK) {
         result = put_reset(writer, event);
+    }
+    if (result == LS_OK) {
+        result = put_capabilities(writer, truncated);
     }
     if (result == LS_OK) {
         result = put_event(writer, event);

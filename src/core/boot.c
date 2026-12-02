@@ -230,6 +230,9 @@ ls_result_t ls_update_confirm_version(uint32_t version_counter) {
         ls_runtime.persistent.update_version_floor = version_counter;
     ls_runtime.persistent.update_pending_version = 0u;
     ls_runtime.persistent.update_state = (uint8_t)LS_UPDATE_CONFIRMED;
+    /* Release/OTA auto-record: confirmation rides the next envelope. */
+    ls_breadcrumb("ota.confirm");
+    ls_release_confirm();
     return ls_boot_state_save();
 }
 
@@ -241,6 +244,9 @@ ls_result_t ls_update_mark_version_rollback(uint32_t failed_version) {
         ls_runtime.persistent.update_rollback_count++;
     ls_runtime.persistent.update_pending_version = 0u;
     ls_runtime.persistent.update_state = (uint8_t)LS_UPDATE_ROLLED_BACK;
+    /* Release/OTA auto-record: rollback rides the next envelope. */
+    ls_breadcrumb("ota.rollback");
+    ls_release_mark_rollback();
     return ls_boot_state_save();
 }
 

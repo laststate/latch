@@ -13,6 +13,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "config.h"
 #include "event.h"
 
 typedef enum {
@@ -31,7 +32,19 @@ ls_result_t ls_dump_region_register(const char *name, const void *address, size_
                                     uint32_t flags);
 void ls_memory_exclude(const void *address, size_t length);
 ls_result_t ls_memory_redact(const void *address, size_t length, ls_redaction_mode_t mode);
+/* Returns the matching mode + sets *matched; LS_REDACT_ZERO when unlisted. */
+ls_redaction_mode_t ls_redaction_for(const void *address, size_t length, bool *matched);
 ls_result_t ls_stack_bounds_set(const void *lower, const void *upper);
+#if LS_ENABLE_STACK_CANARY
+/* Per-task stack canary. arm() writes `canary_value` at
+   `canary_address` (caller-owned, e.g. the bottom word of a task
+   stack) and remembers it; check() verifies the word is unchanged.
+   Bounded registry, no allocation. `LS_ECORRUPT` means the canary was
+   overwritten (likely stack overflow). Needs `config.h`. */
+ls_result_t ls_stack_canary_arm(const char *task, volatile uint32_t *canary_address,
+                                uint32_t canary_value);
+ls_result_t ls_stack_canary_check(const char *task);
+#endif
 ls_result_t ls_capture_coredump(ls_capture_level_t level);
 void ls_memory_allocation_failed(size_t size);
 void ls_pool_exhausted(const char *pool);

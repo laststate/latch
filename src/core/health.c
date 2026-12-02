@@ -99,9 +99,31 @@ void ls_watchdog_fed(void) {
 uint32_t ls_watchdog_last_feed_ms(void) {
     return ls_runtime.watchdog_last_feed;
 }
-void ls_watchdog_checkpoint(uint16_t checkpoint_id) {
+static void watchdog_checkpoint_record(uint16_t checkpoint_id, const char *label) {
     ls_runtime.watchdog_checkpoint = checkpoint_id;
     (void)ls_blackbox_record_values(LS_BLACKBOX_WATCHDOG, checkpoint_id, 0u, 0, 0, 0, 0);
+#if LS_ENABLE_WATCHDOG_LABELS
+    /* Watchdog checkpoint breadcrumb: shows where execution hung. */
+    ls_breadcrumb_kv_t values[1];
+    values[0].key_id = 0xfffdu;
+    values[0].type = LS_VALUE_U32;
+    values[0].value.u32 = checkpoint_id;
+    ls_breadcrumb_t crumb = {.category = "watchdog",
+                             .level = LS_SEVERITY_DEBUG,
+                             .message_id = checkpoint_id,
+                             .message = label ? label : "checkpoint",
+                             .values = values,
+                             .value_count = 1u};
+    ls_breadcrumb_event(&crumb);
+#else
+    (void)label;
+#endif
+}
+void ls_watchdog_checkpoint(uint16_t checkpoint_id) {
+    watchdog_checkpoint_record(checkpoint_id, NULL);
+}
+void ls_watchdog_checkpoint_label(uint16_t checkpoint_id, const char *label) {
+    watchdog_checkpoint_record(checkpoint_id, label);
 }
 uint16_t ls_watchdog_last_checkpoint(void) {
     return ls_runtime.watchdog_checkpoint;

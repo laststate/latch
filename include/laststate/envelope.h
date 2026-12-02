@@ -53,7 +53,9 @@ typedef enum {
     LS_TLV_SUPERVISOR,
     LS_TLV_ENVIRONMENT,
     /* Additive power-fail seal (TLV 23). Legacy decoders skip by length. */
-    LS_TLV_POWERFAIL_SEAL = 23
+    LS_TLV_POWERFAIL_SEAL = 23,
+    /* Additive self-description (TLV 24). Legacy decoders skip by length. */
+    LS_TLV_CAPABILITIES = 24
 } ls_tlv_type_t;
 typedef struct {
     uint8_t version, type, architecture, flags;

@@ -2,177 +2,224 @@
   "schema": 1,
   "headers": [
     {
+      "path": "include/laststate/anomaly.h",
+      "sha256": "fb1d139bc4e9f49c95d52d6b24c3ca5c36f0c3f9da4334ea790375a89746bce5"
+    },
+    {
       "path": "include/laststate/assert.h",
-      "sha256": "2dad1b9eed38b588fe9356fc85e7576a211329e3dc829dc711abe1a6f7ca4fbe"
+      "sha256": "85ae28d4571cf5081bc557c121e238184f7ea71f639a79704f4ae04178a7966c"
+    },
+    {
+      "path": "include/laststate/billing.h",
+      "sha256": "0e15e5d3e6d851a48322070245cd166a6415aa46bedcf72c1f89f62b8829a414"
     },
     {
       "path": "include/laststate/blackbox.h",
-      "sha256": "5130182cd60b16212a5c022544ba36894f2f17dd305da5a2f3ccdbfcc1d697e5"
+      "sha256": "db0b20724d2b69fa4e92a731e403e7b83592cdde89cbbdf402c2f5a90cbfcb17"
+    },
+    {
+      "path": "include/laststate/board.h",
+      "sha256": "957fe1a8152838a887ffb4684e8660eb89578cb08dc999e987d38c4f7b848243"
+    },
+    {
+      "path": "include/laststate/board_detect.h",
+      "sha256": "650435d70a9e2c09cc3f238daa589f5205a986b1e799d3979e5db08653b9281d"
     },
     {
       "path": "include/laststate/boot.h",
-      "sha256": "329ff3a2e4fe088639f202c9a1c6488710f4f7c15180e8453eb4ddb7de927073"
+      "sha256": "925aae7dd8604211b54d36a186ece4d368d396a6c8abe17fcd583aed74392ab8"
     },
     {
       "path": "include/laststate/breadcrumb.h",
-      "sha256": "6afb695ec9f38331c52a802c7eec3a64b67a1df938d508547f29e538237ab52b"
+      "sha256": "234beb5998733ebd4a3baa1dfd8f8682a703cb097cebbf9b7d469e025f71090c"
     },
     {
       "path": "include/laststate/build_id.h",
-      "sha256": "002b840cb69206c2e6e8b9c22c79bee950786ee15e0fb8c3baba8fda2bc77613"
+      "sha256": "d71ed26793415be38407cf811c1d8a4757282ddac201ba3afafb6268e651e4e0"
     },
     {
       "path": "include/laststate/capture.h",
-      "sha256": "3c276823247aec999c4e43a23f7f1a422e80c51073320b87af1386be4d1a8b8d"
+      "sha256": "cf1b0fee256ca71ae78d64fb6b9bef8f76acfde1e140b5bd54dc294d65c87715"
     },
     {
       "path": "include/laststate/compression.h",
-      "sha256": "034e16430479450c3a0992b82a9511bc52933acfd7835b55d57c08345fa5e2bb"
+      "sha256": "f57e7ae02c8033e7d2c1eb1434087b02863c24b478df30019e3b46a438b6066c"
     },
     {
       "path": "include/laststate/config.h",
-      "sha256": "7ed4209b6baa72083a74d1aa559c9577b2caef316c567daaadddaaf0017e3b74"
+      "sha256": "3eb3fe13ecb52598fca5940f67df2dd27d730dbbf0b74102cde69025c00b2882"
+    },
+    {
+      "path": "include/laststate/dna.h",
+      "sha256": "e315d8126c6ff027f50f71ed03838f804bc4f77b80a206a1aaabeadc411b8ea5"
     },
     {
       "path": "include/laststate/envelope.h",
-      "sha256": "ea22f17e33657ad7bb4bfb264d0f4e7066107c8978caee70037818885f2b6399"
+      "sha256": "eab643137fa2595f633c7a209226b9cc621ab7b7a776859b8eff8b9981295b91"
     },
     {
       "path": "include/laststate/environment.h",
-      "sha256": "06cb270b17ce7d50dc363ae72be25533fed44611eecd1c6f5be628aaaeb615f4"
+      "sha256": "54e1e335f222ba795eadce662fe22d857f8474f9db39cc2c746819c93afcb550"
     },
     {
       "path": "include/laststate/event.h",
-      "sha256": "e1dc37ffa62b91191804bd054dbb00ff9dea159a9cb8249a7ce0c2ed80285a80"
+      "sha256": "2539dd6df6bb9d68cd3541ef543a1b418afa9344d929a549eff95d3009cdee4c"
+    },
+    {
+      "path": "include/laststate/fault_handler.h",
+      "sha256": "edc67314066dae1ec38d7ed34b92e5eb8e8fcd5d756771b7f544d6b75913be19"
     },
     {
       "path": "include/laststate/fault_injection.h",
-      "sha256": "5921145aba4df50914dd461a9a23cf450fbcb7613842a8ed6ba1b1d446a6c958"
+      "sha256": "cc3274e0a2e89561ca4b007d9da0b25f636c968be4004d7dcce3414be2283cae"
     },
     {
       "path": "include/laststate/fingerprint.h",
-      "sha256": "624876c492ecba96b08989357243ec69b9caa9727caf001fc0fee91f8c33e78f"
+      "sha256": "b2a1a52637a75fc3118da600911dcc88a33cf9a2c8347526d4c2931153ccb214"
     },
     {
       "path": "include/laststate/flash_storage.h",
-      "sha256": "dfeb1a2cfe6f13c89036f918f5f368fa67b06279983d4e10ae2776a03f226953"
+      "sha256": "e4e2f2c0c8ffa36ca399b950f76650b440afc1a7d4a915ec6f0f72e623b85226"
     },
     {
       "path": "include/laststate/health.h",
-      "sha256": "e7129979956a680756f4b6d3750e52fac08e330023f22d4b01030b1fd276bdfa"
+      "sha256": "e1e63c0c9cd2e648599787a1c36c00860e9c52d55de248029db9e89e8b63733e"
     },
     {
       "path": "include/laststate/identity.h",
-      "sha256": "64e3aa6d759d5a7bc50e8dd86d2a423d7d6540ec1066aee9c80fa6a226205d26"
+      "sha256": "f4f7ff1eb0206548390ce448457e89a7c1f35eddfb143030e25ded6f1561104e"
     },
     {
       "path": "include/laststate/latch.h",
-      "sha256": "b20a48560135a1099d6193a4d7a152af1a2a66bbae72c8c51622901179391429"
+      "sha256": "bb911aa63751401de8e1b5590cfa851882dbe5a3d24c2e8cae36c3d04e858016"
     },
     {
       "path": "include/laststate/log.h",
-      "sha256": "47a21159323b23f429811c8f8c0f6b7e8e7c62187d2656b46042aeb043762718"
+      "sha256": "1d199635dfe0515a2f21e9f898da2aa3e66e68000b734094c55b3ece08f8c79e"
     },
     {
       "path": "include/laststate/memory.h",
-      "sha256": "9c648bf0dc9a9437630cce9f3c3674ec52cebb896ace0ef81b885348b54e2369"
+      "sha256": "8f4b6b65f1aaf0602ac0b036ee878f0c564fcf193649955fcd7151fc84bd2130"
     },
     {
       "path": "include/laststate/metrics.h",
-      "sha256": "453e40f0c6d5bf36d6cd40823fa39f7d60ecac01fd0d752d2fc3fa9cac3e8cac"
+      "sha256": "7177a2e1da2593e06fa9457b9f45038a1fc0f80af5aa5281abb0dcf198d569d4"
     },
     {
       "path": "include/laststate/mission.h",
-      "sha256": "e6ebc636ac64c7140936ed829d2cac152580ef9f16619d4697585971ed7bc028"
+      "sha256": "f440c97f8898d9458f8e491c1fc0a9557719575b8d219dd7d48ae869a693c91f"
     },
     {
       "path": "include/laststate/network_transport.h",
-      "sha256": "f003fd4c96c5884217880d487da2c654b1f232bec97d4147c58b5c164c0fcb5a"
+      "sha256": "57dff2e5b3d7d3ff0a5e7e004f21609b19a7181fe3c5883a272c00f0813ac8ad"
     },
     {
       "path": "include/laststate/noinit.h",
-      "sha256": "f4d2d02a85d742273bed58d5ccc913b1b1eb816e8ef92069bb9e8f2cd27f960b"
+      "sha256": "865a002a26ca8b4119f1d9a2c0c1200a4ed2481a034651d344660a025e0267bf"
     },
     {
       "path": "include/laststate/ota.h",
-      "sha256": "f3aa05172f48d48ca8e351e6b31b7661a0e8bcc280ec492b159fdb4581a742e2"
+      "sha256": "39951befbf38b12cde7003e7e877736a9153527a8853fe8359776b03a1fcc97b"
     },
     {
       "path": "include/laststate/performance.h",
-      "sha256": "9990f5997244a423e519c82840f777767aa1b3e8e8e647390bc26d6ecb392515"
+      "sha256": "ed21f0a1a1ed6df9e48385048fcd592c3a605c9307a91455ffa0712686553c2f"
     },
     {
       "path": "include/laststate/peripheral.h",
-      "sha256": "33ac3d314b7d9b230769b34704ea313561f947f437f37afda3864c6ac8a51493"
+      "sha256": "f94f69d7d4faaee9961d78ff4afb85546404cd69afd1380d561f2c1cd1228ec2"
+    },
+    {
+      "path": "include/laststate/platform.h",
+      "sha256": "bd47424d566fb1f9829ad8fb4483f8e4c418b4a168d0c186b3da229e31cc7212"
     },
     {
       "path": "include/laststate/policy.h",
-      "sha256": "f8ac052eb5a395a4c95ed85c363765aa6c34f15d2d77c9cc935b6d0c61cae26a"
+      "sha256": "63409b5d9529b1c6449c64941b890136f283c79609b45eef9c393d60f37f12c4"
+    },
+    {
+      "path": "include/laststate/powerfail.h",
+      "sha256": "716834a0868bcb17fd51242829f85e40e21814c5fb1ff2e868758d1696f5c47c"
     },
     {
       "path": "include/laststate/provisioning.h",
-      "sha256": "86bbfd55fe2d3618ca1677ed41634c0a4b048fe93cb72b2c89d5210c7535b8c2"
+      "sha256": "0aef1035ead5bc2fb25c46f7a9f41f60ed93b7a1a1bb49a712d8d1ab7a3834f7"
+    },
+    {
+      "path": "include/laststate/recipes.h",
+      "sha256": "b52f38ab8f8ed63e3a5f420bd5ee6da5c474b57e1221157fed6dcb101b133419"
+    },
+    {
+      "path": "include/laststate/record.h",
+      "sha256": "4f790e29e4b2735cf6f0401acdbe49341006e9061695b72798f455aefb2d30a9"
+    },
+    {
+      "path": "include/laststate/sampler.h",
+      "sha256": "4679229a5950d8b83007ea0ad732a70926c7dd2e637834fb2393bd1978c63680"
     },
     {
       "path": "include/laststate/secure_element.h",
-      "sha256": "c0c5fc48caea7085436c0c860f806ad5d5b99be152dae7b61702e913f384805b"
+      "sha256": "3fe00247ada275dbce29b2f3993d2e835043edd7ada424e4051b6724193ed13a"
     },
     {
       "path": "include/laststate/secure_storage.h",
-      "sha256": "55fbc8c685af6efd50cfa7e64c75c7cc7e97bd7350f3a96f37e6d8741d29c698"
+      "sha256": "d54fbffc16b1f7807923b321b9587ff493e7a40e47a5da5e43d8f6053141d948"
     },
     {
       "path": "include/laststate/security.h",
-      "sha256": "740f0caf97c34176cce8dc4a5d4be86fdfd0d61ab23a0ff4cb213fbc41edb772"
+      "sha256": "371cd922c703218c37624f83d006232ab3ddb6b7049dfb6aa04b95694e060050"
     },
     {
       "path": "include/laststate/selftest.h",
-      "sha256": "5d09145e846df74c57d7f586b44ee4d6c96a7b56026572bba9e29aeea791fadb"
+      "sha256": "5a1910248d154eca888c7434495f7d11199265bca5cb5ef7210206fbc970bec2"
     },
     {
       "path": "include/laststate/spool.h",
-      "sha256": "73cbaea3658ab43589b72ab08c28bd4140bb9d7e79ee447a8de4a1081afd65bc"
+      "sha256": "f2139fbf788e27dbe376e6805ad52e4b6786750c1c0ad129b2a4db1811e35b50"
     },
     {
       "path": "include/laststate/storage.h",
-      "sha256": "e0a3a3d5712c4eae7d14669ce76bc4d9b6a11b2c3b27389af5ba47fcbc8c00dd"
+      "sha256": "e52d53ac3a38101d503a247623bed758861c13265a80bf4148ef87e4507cffe2"
     },
     {
       "path": "include/laststate/storage_sim.h",
-      "sha256": "20d5327731481a17134a86b14a151158f84eab61c21a8794098482ccda4bfa5c"
+      "sha256": "f2a451c799b411be2e5c222dca1dd68172dcc31e0d2fb4ae07c6e1ee3f77f0a7"
     },
     {
       "path": "include/laststate/stream_transport.h",
-      "sha256": "2cd6a00955fb4f903676e90e5bc37cf6e2bc18e1e577a4a3ffdfde919698db27"
+      "sha256": "bdd862d8c64d1b4dfaca559366a3a4e7cb2ceffcc737a2c9f1c161d2a05cfcde"
     },
     {
       "path": "include/laststate/supervisor.h",
-      "sha256": "4759c785b4dd7bbef78dba143184d2a2deb8770ab2ca9049a8dfa7631852b23c"
+      "sha256": "0380f083331496bd9de01a267ecb73a88dbee37f252bcfdc8d64e17fa3f6a117"
     },
     {
       "path": "include/laststate/time_sync.h",
-      "sha256": "6b684373d6f67f378241f187003179dd01f6516be636ebc09ff654ccce198a0c"
+      "sha256": "933f56ea1e7ef38d314e28f297428dfdf21f1400488e08350958ab2e4865bd84"
     },
     {
       "path": "include/laststate/trace.h",
-      "sha256": "0e6cb0e49529b5e7e6189adf824f6ba265db6191e2d9f9bc44e3835a0cfb3c2a"
+      "sha256": "5b51da8a727d83a848e819041289f4f743aa9d9e719e51549dd9c66d722355e9"
     },
     {
       "path": "include/laststate/transport.h",
-      "sha256": "2a45e7d6e7cd06f61da86426863fa4360f5962837d7281ed0735b8874f4730ac"
+      "sha256": "779cda11eb5beae261f7d646ee84c72588b1dfa94785764a0f9f3221ec970e4e"
     },
     {
       "path": "include/laststate/update.h",
-      "sha256": "43d1df02951acbac55d07891b3daa74e6640f5fde672bb12364e7a2742c19059"
+      "sha256": "941ff6929bc1a2aa180abec5cbcc84fc96044aedf7a100bd79350b977fae6997"
     },
     {
       "path": "include/laststate/version.h",
-      "sha256": "bbc0ab9f3b0166124cf415f880a70bca345a28a67e6506a9add79118a583bf02"
+      "sha256": "388bfbfd7f98ca505ee26cff139f99cc9d1b8da53aba85f9d53c09cf48a45bdf"
     }
   ],
   "symbols": [
+    "ls_arch_install_fault_handler",
     "ls_assert_failed",
     "ls_assert_set_policy",
+    "ls_billing_admit",
+    "ls_billing_apply",
     "ls_blackbox_anomaly_begin",
     "ls_blackbox_clear",
     "ls_blackbox_copy",
@@ -185,6 +232,9 @@
     "ls_blackbox_record_values",
     "ls_blackbox_set_profile",
     "ls_blackbox_thaw",
+    "ls_board_detect",
+    "ls_board_name",
+    "ls_board_platform",
     "ls_boot",
     "ls_boot_count",
     "ls_boot_loop_detected",
@@ -193,9 +243,11 @@
     "ls_breadcrumb_event",
     "ls_breadcrumb_set_min_level",
     "ls_breadcrumb_set_policy",
+    "ls_breadcrumb_typed_at",
     "ls_build_id",
     "ls_build_id_validate",
     "ls_can_fault",
+    "ls_capabilities_feature_bits",
     "ls_capture_coredump",
     "ls_capture_cpu_context",
     "ls_capture_error",
@@ -210,12 +262,16 @@
     "ls_chacha20_poly1305_decrypt",
     "ls_chacha20_poly1305_encrypt",
     "ls_chacha20_xor",
+    "ls_config_validate",
     "ls_constant_time_equal",
+    "ls_cortex_m_install_fault_handler",
     "ls_crash_fingerprint",
     "ls_dedup_count",
     "ls_dedup_get",
+    "ls_default_config",
     "ls_delta_u32_decode",
     "ls_delta_u32_encode",
+    "ls_diagnose",
     "ls_dump_region_register",
     "ls_envelope_decrypt_payload",
     "ls_envelope_is_truncated",
@@ -229,15 +285,18 @@
     "ls_environment_get_summary",
     "ls_environment_leak_detected",
     "ls_environment_sample",
+    "ls_esp32_partition_storage",
     "ls_event_fingerprint",
     "ls_fault_injection_arm",
     "ls_fault_injection_clear",
     "ls_fault_injection_disarm",
     "ls_fault_injection_get",
     "ls_fault_injection_hit",
+    "ls_flash_device_backend",
     "ls_flash_mirror_init",
     "ls_flash_mirror_physical_size",
     "ls_flash_mirror_physical_size_for_write",
+    "ls_flash_storage_init",
     "ls_flash_wear_init",
     "ls_flash_wear_lifetime",
     "ls_flash_wear_physical_size",
@@ -275,9 +334,15 @@
     "ls_memory_storage_read",
     "ls_memory_storage_write",
     "ls_metric_bool",
+    "ls_metric_counter",
+    "ls_metric_gauge",
+    "ls_metric_gauge_unit",
     "ls_metric_get",
+    "ls_metric_histogram_observe",
+    "ls_metric_histogram_reset",
     "ls_metric_i32",
     "ls_metric_increment",
+    "ls_metric_typed_at",
     "ls_metric_u32",
     "ls_metrics_reset_window",
     "ls_minimal_snapshot_clear",
@@ -291,6 +356,7 @@
     "ls_mqtt_transport_max_payload",
     "ls_mqtt_transport_send",
     "ls_network_fault",
+    "ls_nrf_nvs_storage",
     "ls_ota_confirm_running",
     "ls_ota_request_rollback",
     "ls_ota_stage_candidate",
@@ -303,7 +369,15 @@
     "ls_power_get_summary",
     "ls_power_sample",
     "ls_power_sample_count",
+    "ls_powerfail_install_backup",
+    "ls_powerfail_last_seal",
+    "ls_powerfail_recover",
+    "ls_powerfail_seal",
+    "ls_powerfail_sealed_clear",
+    "ls_powerfail_sealed_read",
     "ls_previous_boot_crashed",
+    "ls_profile_id",
+    "ls_profile_name",
     "ls_provisioning_activate",
     "ls_provisioning_attest",
     "ls_provisioning_begin_rotation",
@@ -312,6 +386,7 @@
     "ls_provisioning_decommission_secure",
     "ls_provisioning_get_state",
     "ls_provisioning_revoke",
+    "ls_quickstart",
     "ls_rate_limit_set",
     "ls_release_confirm",
     "ls_release_mark_pending",
@@ -320,9 +395,15 @@
     "ls_reset_info_t",
     "ls_reset_mark_expected",
     "ls_result_t",
+    "ls_retained_ram_storage",
     "ls_rle_compress",
     "ls_rle_decompress",
+    "ls_rp2040_flash_storage",
     "ls_safe_mode_requested",
+    "ls_sampler_count",
+    "ls_sampler_start",
+    "ls_sampler_stop",
+    "ls_sampler_tick",
     "ls_sampling_set",
     "ls_sampling_set_permyriad",
     "ls_secure_element_certificate",
@@ -358,6 +439,10 @@
     "ls_spi_fault",
     "ls_spool_get_stats",
     "ls_stack_bounds_set",
+    "ls_stack_canary_arm",
+    "ls_stack_canary_check",
+    "ls_stdout_transport",
+    "ls_stm32_flash_storage",
     "ls_storage_fault",
     "ls_storage_is_erased",
     "ls_storage_program",
@@ -397,7 +482,10 @@
     "ls_transport_result_is_retryable",
     "ls_transport_select",
     "ls_transport_send",
+    "ls_transport_unregister",
     "ls_uart_fault",
+    "ls_uart_transport",
+    "ls_udp_transport",
     "ls_update_abort_stage",
     "ls_update_confirm_version",
     "ls_update_get_state",
@@ -405,10 +493,13 @@
     "ls_update_stage",
     "ls_update_version_allowed",
     "ls_uptime_ms",
+    "ls_usb_cdc_transport",
     "ls_usb_fault",
     "ls_varint_u32_decode",
     "ls_varint_u32_encode",
+    "ls_verify_first_crash",
     "ls_watchdog_checkpoint",
+    "ls_watchdog_checkpoint_label",
     "ls_watchdog_fed",
     "ls_watchdog_last_checkpoint",
     "ls_watchdog_last_feed_ms",

@@ -47,4 +47,5 @@ void ls_nrf_reset_clear(ls_nrf_reset_port_t *port);
 void ls_nrf_reset_profile_nrf52(ls_nrf_reset_port_t *port, volatile uint32_t *resetreas);
 void ls_nrf_reset_profile_nrf53(ls_nrf_reset_port_t *port, volatile uint32_t *resetreas);
 
+ls_result_t ls_nrf_install_fault_handler(void);
 #endif
