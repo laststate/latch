@@ -1015,25 +1015,18 @@ static ls_result_t put_powerfail_seal(ls_writer_t *writer, bool *truncated) {
 
 static ls_result_t put_capabilities(ls_writer_t *writer, bool *truncated) {
 #if LS_ENABLE_CAPABILITIES_TLV
+    /* 8-byte value, always complete: no partial-write path. */
     uint8_t value[8];
-    ls_writer_t nested = {value, sizeof(value), 0u};
-    ls_result_t result = ls_writer_u8(&nested, 1u);
-    if (result == LS_OK) {
-        result = ls_writer_u8(&nested, ls_profile_id());
-    }
-    if (result == LS_OK) {
-        result = ls_writer_u8(&nested, (uint8_t)ls_runtime.config.architecture);
-    }
-    if (result == LS_OK) {
-        result = ls_writer_u8(&nested, 0u);
-    }
-    if (result == LS_OK) {
-        result = ls_writer_u32(&nested, ls_capabilities_feature_bits());
-    }
-    if (result != LS_OK) {
-        return result;
-    }
-    return put_optional_tlv(writer, LS_TLV_CAPABILITIES, value, (uint16_t)nested.length, truncated);
+    uint32_t feature_bits = ls_capabilities_feature_bits();
+    value[0] = 1u; /* encoding */
+    value[1] = ls_profile_id();
+    value[2] = (uint8_t)ls_runtime.config.architecture;
+    value[3] = 0u; /* reserved */
+    value[4] = (uint8_t)(feature_bits & 0xffu);
+    value[5] = (uint8_t)((feature_bits >> 8u) & 0xffu);
+    value[6] = (uint8_t)((feature_bits >> 16u) & 0xffu);
+    value[7] = (uint8_t)((feature_bits >> 24u) & 0xffu);
+    return put_optional_tlv(writer, LS_TLV_CAPABILITIES, value, 8u, truncated);
 #else
     (void)writer;
     (void)truncated;

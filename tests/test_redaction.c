@@ -60,9 +60,8 @@ static int emit_and_count(void) {
     ls_config_t config = {.identity = &(ls_identity_t){.project_id = "redaction",
                                                        .device_id = "host",
                                                        .firmware_build_id = "redact0001"}};
-    static const ls_identity_t identity = {.project_id = "redaction",
-                                           .device_id = "host",
-                                           .firmware_build_id = "redact0001"};
+    static const ls_identity_t identity = {
+        .project_id = "redaction", .device_id = "host", .firmware_build_id = "redact0001"};
     config.identity = &identity;
     ls_memory_storage_t memory = {storage_bytes, sizeof storage_bytes};
     ls_storage_backend_t storage = {.name = "mem",
@@ -118,8 +117,79 @@ static int emit_and_count(void) {
     return result.memory_fields;
 }
 
+/* stack-resident secret must not be emitted raw; redaction applies to the
+   stack snapshot. Robust: redact a wide range + wide stack bounds. */
+static int test_stack_redaction(void) {
+    static const ls_identity_t id = {
+        .project_id = "st", .device_id = "h", .firmware_build_id = "stk00001"};
+    ls_config_t config = {.identity = &id};
+    ls_sink_transport_t sink;
+    static uint8_t storage_bytes[50000];
+    ls_memory_storage_t memory = {storage_bytes, sizeof storage_bytes};
+    ls_storage_backend_t storage = {.name = "m",
+                                    .context = &memory,
+                                    .capacity = sizeof storage_bytes,
+                                    .erase_size = 1u,
+                                    .write_size = 1u,
+                                    .read = ls_memory_storage_read,
+                                    .write = ls_memory_storage_write,
+                                    .erase = ls_memory_storage_erase,
+                                    .sync = NULL};
+    memset(storage_bytes, 0xff, sizeof storage_bytes);
+    if (ls_init(&config) != LS_OK)
+        return 11;
+    if (ls_uart_transport(&sink, capture_write, NULL) != LS_OK)
+        return 12;
+    ls_storage_register(&storage);
+    ls_transport_register(&sink.backend);
+    if (ls_boot() != LS_OK)
+        return 13;
+
+    volatile uint8_t stack_secret[64];
+    memset((void *)stack_secret, 0x5a, sizeof stack_secret);
+
+    /* wide bounds so any stack pointer is in range */
+    if (ls_stack_bounds_set((void *)1u, (void *)(uintptr_t)-1) != LS_OK)
+        return 14;
+    /* redact a wide range; the secret + stack are inside it */
+    if (ls_memory_redact((void *)1u, (size_t)-2, LS_REDACT_ZERO) != LS_OK)
+        return 15;
+
+    /* the security primitive feeding stack_matched reports a match */
+    {
+        int matched = 0;
+        ls_redaction_mode_t mode =
+            ls_redaction_for((const void *)stack_secret, sizeof stack_secret, &matched);
+        if (!matched || mode != LS_REDACT_ZERO)
+            return 2;
+    }
+
+    ls_capture_coredump(LS_CAPTURE_FULL);
+    if (ls_flush() != LS_OK)
+        return 16;
+
+    /* no raw 0x5a run of the secret length leaked */
+    for (size_t i = 0; i + sizeof stack_secret < last_envelope_length; i++) {
+        int run = 1;
+        for (size_t j = 0; j < sizeof stack_secret; j++) {
+            if (last_envelope[i + j] != 0x5a) {
+                run = 0;
+                break;
+            }
+        }
+        if (run)
+            return 99;
+    }
+    return 0;
+}
 int main(void) {
 #if LS_ENABLE_DEFAULT_REDACTION
+    {
+        int tr = test_stack_redaction();
+        if (tr != 0)
+            return 120 + tr;
+    }
+
     CHECK((ls_capabilities_feature_bits() & LS_CAPABILITY_DEFAULT_REDACTION) != 0u);
     CHECK(emit_and_count() == 1);
 #endif
