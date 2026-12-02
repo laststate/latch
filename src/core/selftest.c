@@ -67,8 +67,6 @@ void ls_selftest_clear(void) {
 #include "laststate/envelope.h"
 #include "laststate/spool.h"
 
-static uint8_t ls_verify_envelope[LS_MAX_EVENT_SIZE];
-static size_t ls_verify_envelope_length;
 static bool ls_verify_decoded;
 static bool ls_verify_delivered;
 
@@ -82,10 +80,6 @@ static size_t ls_verify_mtu(void *context) {
 }
 static ls_result_t ls_verify_send(void *context, const uint8_t *data, size_t length) {
     (void)context;
-    if (length <= sizeof ls_verify_envelope) {
-        ls_memcpy(ls_verify_envelope, data, length);
-        ls_verify_envelope_length = length;
-    }
     ls_envelope_info_t info;
     if (ls_envelope_validate(data, length, &info) == LS_OK)
         ls_verify_decoded = true;
@@ -128,7 +122,6 @@ ls_result_t ls_verify_first_crash(ls_verify_report_t *report) {
        coexists with any registered transports (not cleared). */
     ls_verify_decoded = false;
     ls_verify_delivered = false;
-    ls_verify_envelope_length = 0u;
     ls_transport_backend_t verifier = {.name = "ls-verify",
                                        .priority = 127,
                                        .available = ls_verify_online,
@@ -140,7 +133,7 @@ ls_result_t ls_verify_first_crash(ls_verify_report_t *report) {
     ls_result_t flush = ls_flush();
     report->delivered = (flush == LS_OK) && ls_verify_delivered;
     ls_transport_unregister(&verifier); /* leave no temporary transport */
-    report->decoded = ls_verify_decoded || ls_verify_envelope_length != 0u;
+    report->decoded = ls_verify_decoded;
 
     bool ok = report->storage_ok && report->injected && report->captured && report->spooled &&
               report->decoded;
