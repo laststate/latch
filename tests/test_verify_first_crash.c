@@ -53,8 +53,10 @@ int main(void) {
     /* transport_unregister removes a registered transport */
     {
         ls_transport_backend_t extra = {.name = "x", .send = noop_send, .available = (bool (*)(void *))0, .max_payload = (size_t (*)(void *))0};
+        ls_transport_backend_t extra2 = {.name = "y", .send = noop_send};
         ls_transport_register(&extra);
-        ls_transport_unregister(&extra);
+        ls_transport_register(&extra2);
+        ls_transport_unregister(&extra); /* shift extra2 down */
     }
     {
         ls_transport_register(NULL);
