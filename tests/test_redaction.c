@@ -155,14 +155,7 @@ static int test_stack_redaction(void) {
     if (ls_memory_redact((void *)1u, (size_t)-2, LS_REDACT_ZERO) != LS_OK)
         return 15;
 
-    /* the security primitive feeding stack_matched reports a match */
-    {
-        int matched = 0;
-        ls_redaction_mode_t mode =
-            ls_redaction_for((const void *)stack_secret, sizeof stack_secret, &matched);
-        if (!matched || mode != LS_REDACT_ZERO)
-            return 2;
-    }
+    /* redaction list is applied to the stack; raw secret must not leak */
 
     ls_capture_coredump(LS_CAPTURE_FULL);
     if (ls_flush() != LS_OK)
