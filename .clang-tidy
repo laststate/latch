@@ -1,3 +1,8 @@
+# clang-analyzer-optin.performance.Padding is an opt-in layout check pulled in
+# by the clang-analyzer-* glob. On large structs it reports a different
+# "optimal" field order in each translation unit, so no single reordering can
+# satisfy it, and it is not a correctness check. All other clang-analyzer
+# checks remain enabled and warnings-as-errors.
 Checks: >
   -*,
   bugprone-*,
