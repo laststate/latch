@@ -365,6 +365,12 @@ static int test_transports(void) {
     CHECK(out.backend.send != NULL);
     CHECK(out.backend.name != NULL && strcmp(out.backend.name, "stdout") == 0);
     CHECK(ls_stdout_transport(NULL) == LS_EINVAL);
+    /* send path -> stdout_write (raw bytes; harmless in test) */
+    CHECK(out.backend.send(out.backend.context, NULL, 0u) == LS_OK);
+    CHECK(out.backend.send(out.backend.context, NULL, 4u) == LS_EINVAL);
+    CHECK(out.backend.send(out.backend.context, (const uint8_t *)"LEP!", 4u) == LS_OK);
+    CHECK(out.backend.available(out.backend.context));
+    CHECK(out.backend.max_payload(out.backend.context) > 0u);
 
     (void)transport_available_always;
     return 0;

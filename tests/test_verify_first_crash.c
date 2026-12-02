@@ -45,6 +45,8 @@ int main(void) {
     ls_storage_register(&storage);
     CHECK(ls_boot() == LS_OK);
 
+    /* NULL report is allowed */
+    CHECK(ls_verify_first_crash(NULL) == LS_OK);
     CHECK(ls_verify_first_crash(&report) == LS_OK);
     CHECK(report.storage_ok);
     CHECK(report.injected);
