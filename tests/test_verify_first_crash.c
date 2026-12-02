@@ -58,6 +58,7 @@ int main(void) {
         ls_transport_register(&extra);
         ls_transport_register(&extra2);
         ls_transport_unregister(&extra); /* shift extra2 down */
+        ls_transport_unregister(&extra2); /* remove so nothing dangles */
     }
     {
         ls_transport_register(NULL);
