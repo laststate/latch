@@ -287,7 +287,8 @@ static int test_flash_storage(void) {
     /* per-board ready-made storage (host-tested via supplied device) */
     ls_flash_device_t board_device = device;
     ls_flash_storage_t esp;
-    CHECK(ls_esp32_partition_storage(&esp, &board_device, workspace, sizeof workspace, 256u) == LS_OK);
+    CHECK(ls_esp32_partition_storage(&esp, &board_device, workspace, sizeof workspace, 256u) ==
+          LS_OK);
     CHECK(esp.backend.capacity == 256u);
     ls_flash_storage_t stm;
     CHECK(ls_stm32_flash_storage(&stm, &board_device, workspace, sizeof workspace, 256u) == LS_OK);
@@ -295,7 +296,8 @@ static int test_flash_storage(void) {
     CHECK(ls_rp2040_flash_storage(&rp, &board_device, workspace, sizeof workspace, 256u) == LS_OK);
     ls_flash_storage_t nrf;
     CHECK(ls_nrf_nvs_storage(&nrf, &board_device, workspace, sizeof workspace, 256u) == LS_OK);
-    CHECK(ls_esp32_partition_storage(NULL, &board_device, workspace, sizeof workspace, 256u) == LS_EINVAL);
+    CHECK(ls_esp32_partition_storage(NULL, &board_device, workspace, sizeof workspace, 256u) ==
+          LS_EINVAL);
     CHECK(ls_stm32_flash_storage(&stm, NULL, workspace, sizeof workspace, 256u) == LS_EINVAL);
     return 0;
 }
@@ -483,4 +485,3 @@ int main(void) {
         return result;
     return 0;
 }
-
