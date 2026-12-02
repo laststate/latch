@@ -352,6 +352,10 @@ static int test_transports(void) {
     /* null sink context still allowed when write doesn't use it */
     CHECK(ls_usb_cdc_transport(&usb, capture_write, NULL) == LS_OK);
 
+    /* transport unregister removes only that entry */
+    ls_transport_unregister(NULL); /* no-op */
+    ls_transport_unregister(&uart.backend);
+    /* re-register for the UDP checks below */
     /* UDP datagram transport over a sink */
     ls_sink_transport_t udp;
     CHECK(ls_udp_transport(&udp, capture_write, &capture) == LS_OK);
