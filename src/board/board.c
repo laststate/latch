@@ -100,13 +100,11 @@ static void diag_emit(diag_sink_t *sink, ls_diagnostic_code_t code, const char *
 /* Shared checks over a configuration: emits identity/build/timestamp/
    reset/critical findings. `prefix` nothing; identical for runtime and
    pre-init validation. */
-static void diag_config(diag_sink_t *sink, const ls_config_t *config,
-                        bool report_missing_identity) {
+static void diag_config(diag_sink_t *sink, const ls_config_t *config) {
     if (!config->identity) {
-        if (report_missing_identity)
-            diag_emit(sink, LS_DIAG_MISSING_IDENTITY,
-                      "ls_config_t.identity is NULL: set it to a static ls_identity_t before "
-                      "ls_init()");
+        diag_emit(sink, LS_DIAG_MISSING_IDENTITY,
+                  "ls_config_t.identity is NULL: set it to a static ls_identity_t before "
+                  "ls_init()");
     } else {
         const char *build = config->identity->firmware_build_id
                                 ? config->identity->firmware_build_id
@@ -143,9 +141,7 @@ size_t ls_config_validate(const ls_config_t *config, ls_diagnostic_t *out, size_
         return sink.total;
     }
     /* Pre-init validation must not require the runtime to already exist. */
-    if (!out)
-        sink.capacity = 0u;
-    diag_config(&sink, config, true);
+    diag_config(&sink, config);
     return sink.total;
 }
 
@@ -159,7 +155,7 @@ size_t ls_diagnose(ls_diagnostic_t *out, size_t capacity) {
         diag_emit(&sink, LS_DIAG_MISSING_IDENTITY,
                   "ls_init() has not run: the runtime has no configuration yet");
     } else {
-        diag_config(&sink, &ls_runtime.config, true);
+        diag_config(&sink, &ls_runtime.config);
     }
 
     if (!ls_runtime.storage) {
