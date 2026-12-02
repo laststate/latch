@@ -45,6 +45,25 @@ int main(void) {
     ls_storage_register(&storage);
     CHECK(ls_boot() == LS_OK);
 
+    /* error paths */
+    ls_verify_report_t small;
+    /* tiny storage -> LS_ENOSPACE */
+    {
+        static uint8_t tiny[16];
+        ls_storage_backend_t tiny_storage = {.name = "tiny",
+                                             .context = NULL,
+                                             .capacity = sizeof tiny,
+                                             .erase_size = 1u,
+                                             .write_size = 1u,
+                                             .read = ls_memory_storage_read,
+                                             .write = ls_memory_storage_write,
+                                             .erase = ls_memory_storage_erase,
+                                             .sync = NULL};
+        ls_storage_register(&tiny_storage);
+        (void)ls_verify_first_crash(&small);
+        /* restore good storage */
+        ls_storage_register(&storage);
+    }
     /* NULL report is allowed */
     CHECK(ls_verify_first_crash(NULL) == LS_OK);
     CHECK(ls_verify_first_crash(&report) == LS_OK);
