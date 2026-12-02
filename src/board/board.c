@@ -135,7 +135,7 @@ static void diag_config(diag_sink_t *sink, const ls_config_t *config,
 }
 
 size_t ls_config_validate(const ls_config_t *config, ls_diagnostic_t *out, size_t capacity) {
-    diag_sink_t sink = {out ? out : (ls_diagnostic_t[LS_DIAGNOSTIC_MAX]){0}, out ? capacity : 0u,
+    diag_sink_t sink = {out ? out : (ls_diagnostic_t[LS_DIAGNOSTIC_MAX]){{0}}, out ? capacity : 0u,
                         0u};
     if (!config) {
         diag_emit(&sink, LS_DIAG_MISSING_IDENTITY,

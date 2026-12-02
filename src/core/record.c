@@ -119,3 +119,8 @@ void ls_metric_typed_at(const char *file, uint32_t line, const char *name, ls_me
 }
 
 #endif /* LS_ENABLE_TYPED_RECORDING */
+
+#if !LS_ENABLE_TYPED_RECORDING
+/* keep the translation unit non-empty for -Wpedantic. */
+typedef int ls_record_translation_unit_t;
+#endif

@@ -10,7 +10,7 @@ if(ESP_PLATFORM)
     src/core/boot.c src/core/build_id.c src/core/policy.c src/core/blackbox.c
     src/core/mission.c src/core/time_sync.c src/core/fingerprint.c src/core/supervisor.c
     src/core/trace.c src/core/provisioning.c src/core/selftest.c src/core/fault_injection.c src/core/ota.c src/core/environment.c src/core/powerfail.c
-    src/board/board.c src/board/storage.c src/board/transport.c src/board/profile.c src/board/board_detect.c src/core/record.c src/core/stack_canary.c src/core/sampler.c src/core/fault_install.c
+    src/board/board.c src/board/storage.c src/board/transport.c src/board/board_detect.c src/core/profile.c src/core/record.c src/core/stack_canary.c src/core/sampler.c src/core/fault_install.c
     src/capture/capture.c src/envelope/lep.c src/envelope/compression.c
     src/spool/spool.c src/storage/memory_storage.c src/storage/storage_sim.c
     src/storage/flash_mirror.c src/storage/wear_level.c src/storage/secure_storage.c
@@ -96,7 +96,7 @@ if(LS_COMMERCIAL_PROFILE)
   add_compile_definitions(LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER=1 LS_MIN_CRYPTO_ASSURANCE=3)
 endif()
 
-set(LS_CORE_SOURCES src/core/runtime.c src/core/util.c src/core/memory.c src/core/health.c src/core/peripheral.c src/core/assert.c src/core/log.c src/core/performance.c src/core/boot.c src/core/build_id.c src/core/policy.c src/core/blackbox.c src/core/mission.c src/core/time_sync.c src/core/fingerprint.c src/core/supervisor.c src/core/trace.c src/core/provisioning.c src/core/selftest.c src/core/fault_injection.c src/core/ota.c src/core/environment.c src/core/powerfail.c src/board/board.c src/board/storage.c src/board/transport.c src/board/profile.c src/board/board_detect.c src/core/record.c src/core/stack_canary.c src/core/sampler.c src/core/fault_install.c)
+set(LS_CORE_SOURCES src/core/runtime.c src/core/util.c src/core/memory.c src/core/health.c src/core/peripheral.c src/core/assert.c src/core/log.c src/core/performance.c src/core/boot.c src/core/build_id.c src/core/policy.c src/core/blackbox.c src/core/mission.c src/core/time_sync.c src/core/fingerprint.c src/core/supervisor.c src/core/trace.c src/core/provisioning.c src/core/selftest.c src/core/fault_injection.c src/core/ota.c src/core/environment.c src/core/powerfail.c src/board/board.c src/board/storage.c src/board/transport.c src/board/board_detect.c src/core/profile.c src/core/record.c src/core/stack_canary.c src/core/sampler.c src/core/fault_install.c)
 set(LS_CAPTURE_SOURCES src/capture/capture.c)
 set(LS_ENVELOPE_SOURCES src/envelope/lep.c src/envelope/compression.c)
 set(LS_SPOOL_SOURCES src/spool/spool.c)
