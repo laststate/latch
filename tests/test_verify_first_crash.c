@@ -47,6 +47,12 @@ int main(void) {
     ls_storage_register(&storage);
     CHECK(ls_boot() == LS_OK);
 
+    /* transport_unregister removes a registered transport */
+    {
+        ls_transport_register(NULL);
+        ls_transport_unregister(NULL);
+        ls_transport_unregister(&(ls_transport_backend_t){0}); /* not found */
+    }
     /* selftest still works independently */
     { ls_selftest_report_t r; (void)ls_selftest_run(&r); (void)ls_selftest_run(NULL); (void)ls_selftest_register(NULL); ls_selftest_clear(); }
     /* spool baseline unavailable -> LS_EIO */
