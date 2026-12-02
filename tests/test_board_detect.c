@@ -28,10 +28,9 @@ int main(void) {
           board != LS_BOARD_ESP32); /* no false ESP32 claim on host */
 
     /* every named board has a stable name */
-    const ls_board_t boards[] = {LS_BOARD_HOST,     LS_BOARD_ESP32,  LS_BOARD_STM32,
-                                 LS_BOARD_RP2040,   LS_BOARD_NRF52,  LS_BOARD_NRF53,
-                                 LS_BOARD_CORTEX_M_OTHER, LS_BOARD_RISCV, LS_BOARD_LINUX,
-                                 LS_BOARD_UNKNOWN};
+    const ls_board_t boards[] = {
+        LS_BOARD_HOST,  LS_BOARD_ESP32,          LS_BOARD_STM32, LS_BOARD_RP2040, LS_BOARD_NRF52,
+        LS_BOARD_NRF53, LS_BOARD_CORTEX_M_OTHER, LS_BOARD_RISCV, LS_BOARD_LINUX,  LS_BOARD_UNKNOWN};
     for (size_t i = 0; i < sizeof boards / sizeof boards[0]; i++)
         CHECK(ls_board_name(boards[i]) != NULL);
 

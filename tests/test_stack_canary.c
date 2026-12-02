@@ -28,10 +28,10 @@ int main(void) {
     CHECK(ls_stack_canary_arm("task", NULL, 0x51ac7e5au) == LS_EINVAL);
 
     CHECK(ls_stack_canary_arm("task", &canary, 0x51ac7e5au) == LS_OK);
-    CHECK(canary == 0x51ac7e5au);          /* arm writes the canary */
+    CHECK(canary == 0x51ac7e5au); /* arm writes the canary */
     CHECK(ls_stack_canary_check("task") == LS_OK);
 
-    canary = 0xdeadbeefu;                  /* overflow overwrites it */
+    canary = 0xdeadbeefu; /* overflow overwrites it */
     CHECK(ls_stack_canary_check("task") == LS_ECORRUPT);
 
     CHECK(ls_stack_canary_check("unknown") == LS_EINVAL);

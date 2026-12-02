@@ -61,8 +61,8 @@ static int test_storage_edges(void) {
     memset(&device, 0, sizeof device);
     device.context = &flash;
     device.capacity = sizeof flash.bytes;
-    device.erase_size = 0u;   /* trigger board default */
-    device.write_size = 0u;   /* trigger board default */
+    device.erase_size = 0u; /* trigger board default */
+    device.write_size = 0u; /* trigger board default */
     device.read = flash_read;
     device.write = flash_write;
     device.erase = flash_erase;

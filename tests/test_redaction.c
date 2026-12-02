@@ -158,7 +158,9 @@ static int test_stack_redaction(void) {
     /* redaction list is applied to the stack; raw secret must not leak */
     {
         bool matched = false;
-        if (ls_redaction_for((const void *)stack_secret, sizeof stack_secret, &matched) != LS_REDACT_ZERO || !matched)
+        if (ls_redaction_for((const void *)stack_secret, sizeof stack_secret, &matched) !=
+                LS_REDACT_ZERO ||
+            !matched)
             return 2;
     }
 

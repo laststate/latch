@@ -19,18 +19,23 @@
     } while (0)
 
 static ls_result_t noop_send(void *c, const uint8_t *d, size_t n) {
-    (void)c; (void)d; (void)n; return LS_OK;
+    (void)c;
+    (void)d;
+    (void)n;
+    return LS_OK;
 }
-static ls_result_t noop_selftest(void *c) { (void)c; return LS_OK; }
+static ls_result_t noop_selftest(void *c) {
+    (void)c;
+    return LS_OK;
+}
 int main(void) {
     /* not initialized -> EINVAL */
     ls_verify_report_t report;
     CHECK(ls_verify_first_crash(&report) == LS_EINVAL);
     CHECK(report.result == LS_EINVAL);
 
-    static const ls_identity_t identity = {.project_id = "verify",
-                                           .device_id = "host",
-                                           .firmware_build_id = "verify001"};
+    static const ls_identity_t identity = {
+        .project_id = "verify", .device_id = "host", .firmware_build_id = "verify001"};
     ls_config_t config = {.identity = &identity};
     CHECK(ls_init(&config) == LS_OK);
 
@@ -47,17 +52,23 @@ int main(void) {
                                     .sync = NULL};
     memset(storage_bytes, 0xff, sizeof storage_bytes);
     /* no storage registered yet -> EINVAL */
-    { ls_verify_report_t r; CHECK(ls_verify_first_crash(&r) == LS_EINVAL); }
+    {
+        ls_verify_report_t r;
+        CHECK(ls_verify_first_crash(&r) == LS_EINVAL);
+    }
     ls_storage_register(&storage);
     CHECK(ls_boot() == LS_OK);
 
     /* transport_unregister removes a registered transport */
     {
-        ls_transport_backend_t extra = {.name = "x", .send = noop_send, .available = (bool (*)(void *))0, .max_payload = (size_t (*)(void *))0};
+        ls_transport_backend_t extra = {.name = "x",
+                                        .send = noop_send,
+                                        .available = (bool (*)(void *))0,
+                                        .max_payload = (size_t (*)(void *))0};
         ls_transport_backend_t extra2 = {.name = "y", .send = noop_send};
         ls_transport_register(&extra);
         ls_transport_register(&extra2);
-        ls_transport_unregister(&extra); /* shift extra2 down */
+        ls_transport_unregister(&extra);  /* shift extra2 down */
         ls_transport_unregister(&extra2); /* remove so nothing dangles */
     }
     {
@@ -67,9 +78,16 @@ int main(void) {
     }
     /* register then unregister to hit shift + match */
     /* selftest still works independently */
-    { ls_selftest_report_t r; (void)ls_selftest_run(&r); (void)ls_selftest_run(NULL); (void)ls_selftest_register(NULL);
+    {
+        ls_selftest_report_t r;
+        (void)ls_selftest_run(&r);
+        (void)ls_selftest_run(NULL);
+        (void)ls_selftest_register(NULL);
         (void)ls_selftest_register(&(ls_selftest_case_t){0});
-        (void)ls_selftest_register(&(ls_selftest_case_t){.id=1u, .run=noop_selftest, .name=NULL}); ls_selftest_clear(); }
+        (void)ls_selftest_register(
+            &(ls_selftest_case_t){.id = 1u, .run = noop_selftest, .name = NULL});
+        ls_selftest_clear();
+    }
     /* spool baseline unavailable -> LS_EIO */
     /* (covered by error-path test where storage invalid) */
     /* error paths */

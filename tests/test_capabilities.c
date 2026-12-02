@@ -61,9 +61,8 @@ static ls_result_t visit(void *context, uint16_t type, const uint8_t *value, uin
 }
 
 int main(void) {
-    static const ls_identity_t identity = {.project_id = "capabilities",
-                                           .device_id = "host",
-                                           .firmware_build_id = "capab0001"};
+    static const ls_identity_t identity = {
+        .project_id = "capabilities", .device_id = "host", .firmware_build_id = "capab0001"};
     ls_config_t config = {.identity = &identity, .architecture = LS_ARCH_CORTEX_M};
     ls_sink_transport_t sink;
     static uint8_t storage_bytes[50000];

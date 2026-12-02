@@ -33,9 +33,8 @@ static ls_result_t read_power(void *context, ls_power_sample_t *sample) {
 }
 
 int main(void) {
-    static const ls_identity_t identity = {.project_id = "sampler",
-                                           .device_id = "host",
-                                           .firmware_build_id = "sampler001"};
+    static const ls_identity_t identity = {
+        .project_id = "sampler", .device_id = "host", .firmware_build_id = "sampler001"};
     ls_config_t config = {.identity = &identity};
     if (ls_init(&config) != LS_OK)
         return 1;
