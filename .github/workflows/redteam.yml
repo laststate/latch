@@ -28,7 +28,7 @@ jobs:
           cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
           cmake --build build/redteam --parallel
       - name: Run red-team simulations
-        run: python tools/redteam/run_all.py --json --timeout 300
+        run: python tools/redteam/run_all.py --json --timeout 300 --strict
       - name: Assert harness coverage
         run: |
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"
@@ -81,7 +81,7 @@ jobs:
           cmake -S . -B build/redteam -DLS_BUILD_REDTEAM=ON -DLS_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
           cmake --build build/redteam --config Debug --parallel
       - name: Run red-team simulations (MSVC)
-        run: python tools/redteam/run_all.py --json --timeout 300
+        run: python tools/redteam/run_all.py --json --timeout 300 --strict
       - name: Assert MSVC harness coverage
         run: |
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json; MSVC coverage did not happen') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"
