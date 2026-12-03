@@ -18,8 +18,9 @@ new adapters are `not hardware-tested`. Host-first `laststate mock` /
 ## 0. Host, no board, 4 minutes
 
 ```sh
-# CLI host-first mock + scaffold
-npx laststate-cli init --project-name Demo --target host --yes
+# CLI host-first mock + scaffold (npm package not published; build from source first)
+git clone https://github.com/laststate/cli.git && cd cli && npm install && npm run build && npm link
+cd .. && laststate init --project-name Demo --target host --yes
 # or just a mock Trace/Relay:
 laststate mock
 laststate verify            # inject -> capture -> spool -> decode -> delivered
