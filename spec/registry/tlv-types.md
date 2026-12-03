@@ -62,9 +62,13 @@ Nested strings, field_id 1..15 in order: project_id, device_id, product, hardwar
 
 reason: 0 UNKNOWN … 4 WATCHDOG, 5 IWDG, 6 WWDG, 7 BROWNOUT, … 13 CLOCK_FAILURE (see Latch `ls_reset_reason`).
 
-### 3 EVENT (28 bytes)
+### 3 EVENT (31 bytes)
 
 `priority u8 | severity u8 | capture_level u8 | domain_hash u32 | code u32 | message_hash u32 | fingerprint u32 | repeat_count u32 | first_seen_ms u32 | last_seen_ms u32`
+
+3 × u8 + 7 × u32 = 31 bytes. The old "28 bytes" label was a documentation
+error; the encoder (`src/envelope/lep.c:put_event`) already emits 31 bytes.
+The wire contract is unchanged.
 
 severity 0..4 = DEBUG..FATAL. capture_level 0..4 = METADATA..FULL.
 

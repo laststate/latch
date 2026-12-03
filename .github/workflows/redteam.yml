@@ -33,6 +33,7 @@ jobs:
         run: |
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); n=sum(1 for r in d['results'] if r['status']=='PASS' and 'harness returned' in r['detail']); sys.exit('FAIL: all harness-backed scenarios were SKIP') if n==0 else print('harness-backed PASS results:', n)"
+          python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); bad=[r['name'] for r in d['results'] if r['status']=='SKIP' and any(k in r['detail'] for k in ('harness unavailable','no usable build/redteam tree','not installed'))]; sys.exit('FAIL: required harness missing for: '+', '.join(bad)) if bad else print('no required harness skips')"
       - name: Upload reports on failure
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -86,6 +87,7 @@ jobs:
         run: |
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); h=d.get('harness'); sys.exit('FAIL: no harness recorded in report.json; MSVC coverage did not happen') if not h else None; p=pathlib.Path(h); sys.exit('FAIL: harness path missing: '+h) if not (p.is_file() or (pathlib.Path.cwd()/p).is_file()) else print('harness:', h)"
           python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); n=sum(1 for r in d['results'] if r['status']=='PASS' and 'harness returned' in r['detail']); sys.exit('FAIL: all harness-backed scenarios were SKIP') if n==0 else print('harness-backed PASS results:', n)"
+          python -c "import json,pathlib,sys; d=json.loads(pathlib.Path('tools/redteam/report.json').read_text(encoding='utf-8')); bad=[r['name'] for r in d['results'] if r['status']=='SKIP' and any(k in r['detail'] for k in ('harness unavailable','no usable build/redteam tree','not installed'))]; sys.exit('FAIL: required harness missing for: '+', '.join(bad)) if bad else print('no required harness skips')"
       - name: Upload reports on failure
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
