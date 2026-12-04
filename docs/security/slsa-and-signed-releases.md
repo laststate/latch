@@ -8,7 +8,7 @@ or that any audit has occurred. OpenSSF Scorecard `Signed-Releases` remains
 
 ## What already exists (verified in this repository)
 
-- **`actions/attest`** (SHA-pinned `1e69f48acb82d1966a394da916b4c1698aa569d6`,
+- **`actions/attest`** (SHA-pinned to a full commit (see `.github/workflows/release.yml`),
   `# v4`) in `.github/workflows/release.yml` generates in-toto/SLSA provenance
   attestations for release artifacts (`dist/*.zip`, `dist/*.tar.gz`,
   `dist/latch.spdx.json`, `dist/SHA256SUMS`) with `id-token: write` +
@@ -29,7 +29,7 @@ or that any audit has occurred. OpenSSF Scorecard `Signed-Releases` remains
 
 - **Scaffolding:** `.github/workflows/sbom.yml` uses
   `anchore/sbom-action` (syft), pinned to
-  `cbc38865ddc58538a945a03d89c790e960422bf2` (`# v0.24.4`), `format:
+  `# v0.24.4` (SHA-pinned in workflow), `format:
   spdx-json`, plus the repository-owned `tools/generate_sbom.py`, uploading
   artifacts only (no publishing).
 - **Local generation:** `syft` can generate an SPDX SBOM, e.g.
@@ -44,7 +44,7 @@ or that any audit has occurred. OpenSSF Scorecard `Signed-Releases` remains
 
 `.github/workflows/slsa.yml` is repo-side scaffolding for
 `slsa-framework/slsa-github-generator` `generator_generic_slsa3.yml`, pinned to
-`f7dd8c54c2067bafc12ca7a55595d5ee9b75204a` (`# v2.1.0`), `id-token: write`.
+`# v2.1.0` (SHA-pinned in workflow), `id-token: write`.
 **Not run and nothing published.** Wiring it into `release.yml`, or calling it
 with `base64-subjects`, requires a maintainer to authorize a release.
 
@@ -62,7 +62,7 @@ Notes / honest limitations:
 
 `.github/workflows/sign-release.yml` is repo-side scaffolding for keyless
 Sigstore/cosign signing (`sigstore/cosign-installer`, pinned
-`881c63bd87e38389154debd8331404ce7ca8a3ab`, `# v4.1.4`; `id-token: write`;
+`# v4.1.4` (SHA-pinned in workflow); `id-token: write`;
 `cosign sign-blob --bundle`). **Nothing is published; no key is stored.**
 Combined with the existing `actions/attest` provenance and signed-tag
 verification in `release.yml`, a maintainer can enable signed releases. **No
@@ -78,3 +78,4 @@ signed release exists yet; Signed-Releases remains 0; no audit is claimed.**
    / `.sig` artifacts. Verify with `gh attestation verify` or `cosign verify-blob`.
 4. Only then can OpenSSF Scorecard `Signed-Releases` be re-evaluated. **Do not
    claim 10 locally.**
+
