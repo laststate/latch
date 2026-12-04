@@ -1,0 +1,42 @@
+name: SBOM
+
+# Generates a Software Bill of Materials (SBOM) with syft.
+# Repo-side scaffolding plus a dependency-free repository generator.
+# Nothing is published; artifacts are uploaded for inspection only.
+
+on:
+  push:
+    branches: [prod]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # syft-based generator (Anchore sbom-action wraps syft), pinned to a
+      # full-length commit SHA.
+      - name: Generate SPDX SBOM with syft
+        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+          artifact-name: sbom-spdx
+      # Repository-owned, dependency-free SPDX generator kept as a second
+      # producer; see tools/generate_sbom.py. Not a release artifact.
+      - name: Generate SPDX SBOM with repository tool
+        run: python tools/generate_sbom.py dist/latch.spdx.json
+      - name: Upload repository-tool SBOM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom-spdx-repository-tool
+          path: dist/latch.spdx.json
+          if-no-files-found: error
+          retention-days: 14
