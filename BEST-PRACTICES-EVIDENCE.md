@@ -5,13 +5,36 @@ This file is **repo-side evidence** for the [OpenSSF Best Practices Badge](https
 It is **not** a claim that any criterion is satisfied, that a badge has been
 earned, or that any audit has occurred.
 
-- **Current OpenSSF Scorecard `CII-Best-Practices` score: `0`.** The score is
-  `0` because **no OpenSSF Best Practices badge is registered** for this
-  repository (and no `bestpractices.dev` project id is referenced). Registering
-  a project, answering criteria, and earning any tier is a **human** action.
+Verified state at 2026-12-04 (`api.securityscorecards.dev`, Scorecard v5.7.0):
+
+| Check | Score | Note |
+|---|---:|---|
+| Binary-Artifacts | 10 | no committed binaries |
+| Dangerous-Workflow | 10 | no dangerous patterns |
+| Dependency-Update-Tool | 10 | `dependabot.yml` |
+| Fuzzing | 10 | `fuzz/`, libFuzzer + ClusterFuzzLite |
+| License | 10 | Apache-2.0 |
+| Maintained | 10 | recent activity |
+| Packaging | 10 | release artifacts published |
+| SAST | 10 | CodeQL `c-cpp` + `actions` |
+| Security-Policy | 10 | `SECURITY.md` |
+| Token-Permissions | 10 | least privilege, SHA-pinned actions |
+| Vulnerabilities | 10 | 0 open Dependabot alerts |
+| Branch-Protection | 9 | `prod`: 2 reviewers, codeowner, last-push approval, status check; `enforce_admins` not applied |
+| Pinned-Dependencies | 9 | 3 `pipCommand` entries pending hash pinning |
+| Signed-Releases | 8 | 2 releases signed with GPG (`.asc`); no SLSA provenance (`.intoto.jsonl`) |
+| Code-Review | 0 | 2 of 27 changesets approved; needs human reviews |
+| CII-Best-Practices | 0 | no badge registered yet; human submission pending |
+| Contributors | 6 | solo maintainer |
+
+`Code-Review` and `CII-Best-Practices` are **not** fixable from the working tree.
+`Code-Review` needs real approvals by another human. `CII` calls
+`bestpractices.dev/projects.json?url=<repo>`; registering and answering criteria
+is a human action. No badge tier is claimed until bestpractices.dev grants one.
+
 - **`+ human`:** every row marked `human` requires a named human maintainer to
   verify, attest, register, or retain evidence. Automation in this repository
-  cannot grant it. **No badge tier is claimed.**
+  cannot grant it. **No badge tier is claimed. No audit is claimed.**
 
 ## Commercial profile / externally-audited provider note (not an audit claim)
 
@@ -75,7 +98,7 @@ not currently satisfied / honestly absent.
 | Version control distributed | git; `prod` branch; `CONTRIBUTING.md`; `AGENT.md` | repo |
 | Unique version per release; no re-use | `tools/check_release_metadata.py`, `release.yml` (`check_release_metadata.py --require-tag`), `tests/test_release_metadata.py`, `tools/check_release_qualification.py` | repo + CI + human |
 | Maintained (recent activity) | commit history, `STALE`/`stale.yml`, `maintenance-pr.yml`, `workflow-health.yml`, `CHANGELOG.md` | repo + human |
-| Branch protection on default | `.github/workflows/scorecard.yml`, `required.yml`, `release.yml` gating; **branch-protection ruleset itself is repository-host configuration; not visible/settable from the working tree; not claimed** | **human** + **gap (local)** |
+| Branch protection on default | `prod`: 2 required reviewers, codeowner review, last-push approval, required status check; **Scorecard `Branch-Protection=9`; `enforce_admins` not applied**. Repository-host configuration, not settable from the working tree. | **host** + **partial** |
 
 ### Reporting
 
@@ -108,7 +131,7 @@ not currently satisfied / honestly absent.
 | No hardcoded secrets | `AGENT.md`, `SECURITY.md`, `.gitignore`, `secret-scan.yml`, scan | repo + CI + test + human |
 | SAST + dependency scanning + pinning | `codeql.yml`, `Pinned-Dependencies`, SHA-pinned actions, `dependabot.yml`, `dependency-review.yml`, `osv.yml`, `Vulnerabilities`, `docs/security/` | repo + CI + test |
 | SBOM | `tools/generate_sbom.py`, `release.yml` `dist/latch.spdx.json`, **`sbom.yml` syft `anchore/sbom-action` scaffolding**, `syft` local generation; not claiming release SBOM publication | repo + CI + scaffolding + human |
-| Signed releases / SLSA | `release.yml` `actions/attest`, signed annotated tag verify, `reproducible.yml`, `docs/security/slsa-and-signed-releases.md`, **`slsa.yml` + `sign-release.yml` scaffolding**; **not active; no signed release; Signed-Releases=0; nothing pushed** | scaffolding + **human** + **gap** |
+| Signed releases / SLSA | GPG signatures (`.asc`) are published on the two most recent releases; verified with `gpg --verify`. `Scorecard Signed-Releases=8`. `release.yml` `actions/attest`, signed annotated tag check, `reproducible.yml`, `docs/security/slsa-and-signed-releases.md`. **`slsa.yml` + `sign-release.yml` remain scaffolding; no `.intoto.jsonl` provenance, no SLSA level claimed.** | **repo + host + partial** |
 | Least privilege CI | `permissions` on every workflow, SHA pinning, `read-all`, `persist-credentials: false`, `scorecard.yml`, `Dangerous-Workflow`, `Token-Permissions` | repo + CI + test |
 
 ### Analysis
@@ -127,13 +150,13 @@ not currently satisfied / honestly absent.
    `bestpractices.dev` project id / badge, and maintain it. `CII=0` today.
 2. **Verify** no secret in full git history; retain `secret-scan.yml`; supply
    `GITLEAKS_LICENSE` (org) as a secret if used. Nothing is committed.
-3. **Configure branch protection** on `prod` (required checks `required`,
-   `quality`, `security-crypto`, CodeQL, `secret-scan`, Scorecard; require
-   reviews; disallow force-push; `.github/CODEOWNERS`). `Branch-Protection=8`
-   currently; not changed from the working tree. **Not claimed.**
-4. **Publish a signed release** (signed annotated tag, artifacts, SBOM,
-   `actions/attest` provenance; optional `slsa.yml` / `sign-release.yml`).
-   `Signed-Releases=0` currently. **Not claimed.**
+3. **Branch protection on `prod` is configured** (2 reviewers, codeowner,
+   last-push approval, status check; force-push and deletion disabled).
+   Scorecard `Branch-Protection=9`; `enforce_admins` is not applied and the
+   `Pinned-Dependencies` pip hash pins are still pending. No gate was lowered.
+4. **Release artifacts are signed with GPG** on the two most recent releases
+   (`.asc` files, verified). Scorecard `Signed-Releases=8`. SLSA provenance is
+   **not** published: no `.intoto.jsonl`, no SLSA level claimed.
 5. **Code-Review:** require at least one non-author review on `prod`
    (`.github/CODEOWNERS`); review history is host-side. `Code-Review=0`
    currently. **Not claimed.**
@@ -146,9 +169,10 @@ not currently satisfied / honestly absent.
 
 ## Summary (honest)
 
-- Repo-side automated checks are strong (SAST/CodeQL, pinned actions,
+- Repo-side automated checks are strong (SAST/CodeQL, SHA-pinned actions,
   least-privilege, Dependabot, `SECURITY.md`, `CODEOWNERS`, no committed
-  binaries/build outputs, `fuzz/`, SBOM, secret scanning, SLSA/signed-release
-  scaffolding).
-- **CII-Best-Practices = 0** until a human registers and verifies. **No badge
-  tier claimed. No audit claimed. No certification claimed. Nothing pushed.**
+  binaries/build outputs, `fuzz/`, SBOM, secret scanning), plus real GPG
+  signatures on released artifacts and branch protection on `prod`.
+- **CII-Best-Practices = 0** until a human registers and verifies.
+  **Code-Review = 0** until another human approves changesets. No badge tier
+  claimed. No audit claimed. No certification claimed.
