@@ -11,12 +11,13 @@ readme = "README.md"
 keywords = ["embedded", "no-std", "crash-reporting", "firmware", "observability"]
 categories = ["embedded", "no-std"]
 rust-version = "1.85"
-include = ["src/**", "Cargo.toml", "README.md"]
+include = ["src/**", "Cargo.toml", "README.md", "build.rs"]
 
 [lib]
 crate-type = ["rlib"]
 
 [features]
 default = []
+link-c = []
 
 [dev-dependencies]

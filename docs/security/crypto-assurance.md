@@ -25,7 +25,9 @@ This sets `LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER=1` and the minimum assurance leve
 - missing provider version/audit reference => installation fails;
 - provider callback errors never fall back to the built-in implementation;
 - provider installation runs fixed HKDF-SHA256 and XChaCha20-Poly1305 known-answer tests;
-- the KAT includes successful decrypt and rejection of an altered authentication tag.
+- the KAT includes successful decrypt, verify-only decrypt (`plaintext == NULL`), rejection of an altered authentication tag, rejection of tampered AAD, rejection of tampered ciphertext, and empty/multi-block cases in `tests/vectors/crypto-kat.*`;
+- **entropy is gated separately**: no entropy provider => `ls_security_random()` fails `LS_EAUTH`; TEST_ONLY/UNSPECIFIED assurance => `ls_security_set_entropy_provider()` rejected; `ls_security_set_random_provider()` (development callback) cannot satisfy commercial mode;
+- production TLS verification cannot be disabled (`LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER`); the replay-checked visitor `ls_envelope_visit_secure_replay()` is required for authenticated untrusted input.
 
 The assurance marker is a policy input, not a magic proof. Product owners must pin the exact crypto
 library/secure-element version and retain the supplier/audit evidence referenced by the provider.
@@ -34,7 +36,7 @@ library/secure-element version and retain the supplier/audit evidence referenced
 
 `ports/libsodium/` provides an optional adapter. Build it with
 `-DLS_BUILD_LIBSODIUM_PROVIDER=ON`. The adapter labels itself externally audited because upstream
-libsodium documentation records a third-party security audit as complete. This does **not** mean
+libsodium documentation records a third-party security audit as complete. `ls_libsodium_set_crypto_provider()` installs the crypto provider; `ls_libsodium_set_entropy_provider()` installs `randombytes_buf` as the audited entropy source. Both require pinning the exact libsodium artifact. This does **not** mean
 Latch's full integration or a vehicle's key lifecycle has been independently audited.
 
 Upstream evidence consulted for this policy:

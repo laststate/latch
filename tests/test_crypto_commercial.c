@@ -68,6 +68,13 @@ static ls_result_t bad_dec(void *c, const uint8_t k[32], const uint8_t n[24], co
     return dec(c, k, n, a, al, tmp, p, l, t);
 }
 
+static ls_result_t entropy(void *c, uint8_t *output, size_t length) {
+    (void)c;
+    for (size_t i = 0u; i < length; ++i)
+        output[i] = (uint8_t)(0xA5u + i);
+    return LS_OK;
+}
+
 int main(void) {
     uint8_t key[32] = {0}, nonce[24] = {0}, out[1], tag[16];
     const uint8_t in[1] = {7};
@@ -107,5 +114,34 @@ int main(void) {
     CHECK(ls_crypto_xchacha20_poly1305_encrypt(key, nonce, NULL, 0, in, out, 1, tag) == LS_OK);
     ls_security_clear_crypto_provider();
     CHECK(!ls_security_crypto_provider_ready());
+    /* Entropy is gated independently of the audited crypto provider. */
+    uint8_t rnd[4] = {0};
+    CHECK(!ls_security_entropy_provider_ready());
+    CHECK(ls_security_random(rnd, sizeof rnd) == LS_EAUTH);
+    ls_crypto_entropy_provider_t weak_entropy = {.name = "weak",
+                                                 .version = "1",
+                                                 .audit_reference = "none",
+                                                 .assurance = LS_CRYPTO_ASSURANCE_TEST_ONLY,
+                                                 .context = NULL,
+                                                 .random = entropy};
+    CHECK(ls_security_set_entropy_provider(&weak_entropy) == LS_EAUTH);
+    ls_crypto_entropy_provider_t audited_entropy = weak_entropy;
+    audited_entropy.name = "audited-entropy-fixture";
+    audited_entropy.audit_reference = "external-audit-ref";
+    audited_entropy.assurance = LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED;
+    CHECK(ls_security_set_entropy_provider(&audited_entropy) == LS_OK);
+    CHECK(ls_security_entropy_provider_ready());
+    memset(rnd, 0, sizeof rnd);
+    CHECK(ls_security_random(rnd, sizeof rnd) == LS_OK);
+    CHECK(rnd[0] == 0xA5u && rnd[1] == 0xA6u);
+    ls_security_clear_entropy_provider();
+    CHECK(!ls_security_entropy_provider_ready());
+    CHECK(ls_security_random(rnd, sizeof rnd) == LS_EAUTH);
+    /* Commercial profile forbids disabling plaintext rejection. */
+    ls_security_policy_t weak_policy = {.algorithm = LS_SECURITY_XCHACHA20_POLY1305,
+                                        .key_id = 1u,
+                                        .reject_plaintext = false,
+                                        .allow_legacy_hmac = false};
+    CHECK(ls_security_set_policy(&weak_policy) == LS_EINVAL);
     return 0;
 }

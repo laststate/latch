@@ -10,15 +10,19 @@ static ls_result_t sodium_hmac(const uint8_t *key, size_t key_len, const uint8_t
                                const uint8_t *b, size_t b_len, const uint8_t *c, size_t c_len,
                                uint8_t out[crypto_auth_hmacsha256_BYTES]) {
     crypto_auth_hmacsha256_state state;
+    ls_result_t result = LS_EIO;
     if (crypto_auth_hmacsha256_init(&state, key, key_len) != 0)
         return LS_EIO;
     if (a_len && crypto_auth_hmacsha256_update(&state, a, (unsigned long long)a_len) != 0)
-        return LS_EIO;
+        goto done;
     if (b_len && crypto_auth_hmacsha256_update(&state, b, (unsigned long long)b_len) != 0)
-        return LS_EIO;
+        goto done;
     if (c_len && crypto_auth_hmacsha256_update(&state, c, (unsigned long long)c_len) != 0)
-        return LS_EIO;
-    return crypto_auth_hmacsha256_final(&state, out) == 0 ? LS_OK : LS_EIO;
+        goto done;
+    result = crypto_auth_hmacsha256_final(&state, out) == 0 ? LS_OK : LS_EIO;
+done:
+    sodium_memzero(&state, sizeof state);
+    return result;
 }
 
 static ls_result_t sodium_hkdf(void *ctx, const uint8_t *salt, size_t salt_len, const uint8_t *ikm,
@@ -80,6 +84,33 @@ static ls_result_t sodium_decrypt(void *ctx, const uint8_t key[32], const uint8_
                (unsigned long long)aad_len, nonce, key) == 0
                ? LS_OK
                : LS_EAUTH;
+}
+static ls_result_t sodium_entropy(void *ctx, uint8_t *output, size_t length) {
+    (void)ctx;
+    if (!output && length)
+        return LS_EINVAL;
+    if (sodium_ready() != 0)
+        return LS_EIO;
+    randombytes_buf(output, length);
+    return LS_OK;
+}
+ls_result_t ls_libsodium_set_crypto_provider(void) {
+    ls_crypto_provider_t provider = ls_libsodium_crypto_provider();
+    return ls_security_set_crypto_provider(&provider);
+}
+ls_result_t ls_libsodium_set_entropy_provider(void) {
+    if (sodium_ready() != 0)
+        return LS_EIO;
+    ls_crypto_entropy_provider_t provider = {
+        .name = "libsodium",
+        .version = sodium_version_string(),
+        .audit_reference =
+            "https://libsodium.gitbook.io/doc/roadmap (third-party security audit: DONE); Latch integration not audited",
+        .assurance = LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED,
+        .context = NULL,
+        .random = sodium_entropy,
+    };
+    return ls_security_set_entropy_provider(&provider);
 }
 ls_crypto_provider_t ls_libsodium_crypto_provider(void) {
     ls_crypto_provider_t p = {

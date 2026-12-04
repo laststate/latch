@@ -28,6 +28,14 @@
       }
     },
     {
+      "name": "host-commercial",
+      "inherits": "host-debug",
+      "binaryDir": "${sourceDir}/build/host-commercial",
+      "cacheVariables": {
+        "LS_COMMERCIAL_PROFILE": "ON"
+      }
+    },
+    {
       "name": "host-msvc",
       "generator": "Visual Studio 17 2022",
       "architecture": "x64",
@@ -77,6 +85,10 @@
       "configuration": "Debug"
     },
     {
+      "name": "host-commercial",
+      "configurePreset": "host-commercial"
+    },
+    {
       "name": "arm-cortex-m4",
       "configurePreset": "arm-cortex-m4"
     },
@@ -108,6 +120,13 @@
       "name": "host-msvc",
       "configurePreset": "host-msvc",
       "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "host-commercial",
+      "configurePreset": "host-commercial",
       "output": {
         "outputOnFailure": true
       }

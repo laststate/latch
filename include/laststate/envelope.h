@@ -84,11 +84,12 @@ ls_result_t ls_envelope_decrypt_payload(const uint8_t *data, size_t length, uint
  * and visits the plaintext TLVs. For encrypted envelopes a NULL workspace is
  * rejected with LS_EINVAL: this API always visits bytes, so verify-only callers should use
  * ls_envelope_decrypt_payload(data, length, NULL, 0, &len) or
- * ls_envelope_verify_auth() instead. */
+ * ls_envelope_verify_auth() instead. In production (LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER)
+ * replay-checked ls_envelope_visit_secure_replay() is required for authenticated envelopes. */
 ls_result_t ls_envelope_visit_secure(const uint8_t *data, size_t length, uint8_t *workspace,
                                      size_t workspace_size, ls_tlv_visitor_t visitor,
                                      void *context);
-/* As ls_envelope_visit_secure(), with replay-window acceptance checked after
+/* Recommended collector receive path. As ls_envelope_visit_secure(), with replay-window acceptance checked after
  * authentication and before the visitor runs. NULL workspace is rejected with
  * LS_EINVAL for encrypted envelopes. */
 ls_result_t ls_envelope_visit_secure_replay(const uint8_t *data, size_t length,

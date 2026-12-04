@@ -44,6 +44,15 @@ typedef enum {
     LS_CRYPTO_ASSURANCE_EXTERNAL_REVIEWED = 2,
     LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED = 3
 } ls_crypto_assurance_t;
+/* Additive entropy provider. Layout is separate from ls_crypto_provider_t. */
+typedef struct {
+    const char *name;
+    const char *version;
+    const char *audit_reference;
+    ls_crypto_assurance_t assurance;
+    void *context;
+    ls_crypto_random_fn random;
+} ls_crypto_entropy_provider_t;
 
 typedef struct {
     const char *name;
@@ -71,6 +80,10 @@ bool ls_security_enabled(void);
 ls_result_t ls_security_set_policy(const ls_security_policy_t *policy);
 ls_security_policy_t ls_security_get_policy(void);
 void ls_security_set_random_provider(ls_crypto_random_fn random, void *context);
+/* Production/commercial builds require an audited entropy provider; no silent fallback. */
+ls_result_t ls_security_set_entropy_provider(const ls_crypto_entropy_provider_t *provider);
+void ls_security_clear_entropy_provider(void);
+bool ls_security_entropy_provider_ready(void);
 /* Installs an optional normal-runtime crypto backend (PSA, mbedTLS wrapper,
  * secure coprocessor, etc.). All callbacks are mandatory; a callback error is
  * propagated and never falls back silently to the built-in implementation. */

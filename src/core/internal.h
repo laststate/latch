@@ -163,6 +163,8 @@ typedef struct {
     ls_security_policy_t security_policy;
     ls_crypto_random_fn crypto_random;
     void *crypto_random_context;
+    ls_crypto_entropy_provider_t entropy_provider;
+    bool has_entropy_provider;
     ls_crypto_provider_t crypto_provider;
     bool has_crypto_provider;
     uint8_t envelope_nonce_history[LS_NONCE_HISTORY_DEPTH][LS_XCHACHA20_NONCE_SIZE];

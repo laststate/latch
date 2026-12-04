@@ -41,6 +41,10 @@ ls_result_t ls_zephyr_tls_socket_connect(ls_zephyr_tls_socket_transport_t *trans
                                          bool verify_peer, size_t maximum_payload_size) {
     if (!transport || !hostname || !port || security_tag < 0 || !maximum_payload_size)
         return LS_EINVAL;
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    if (!verify_peer)
+        return LS_EINVAL;
+#endif
     *transport = (ls_zephyr_tls_socket_transport_t){0};
     transport->socket_fd = -1;
     transport->hostname = hostname;
@@ -60,7 +64,11 @@ ls_result_t ls_zephyr_tls_socket_connect(ls_zephyr_tls_socket_transport_t *trans
         return LS_EIO;
     }
     sec_tag_t tags[] = {(sec_tag_t)security_tag};
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    int verify = TLS_PEER_VERIFY_REQUIRED;
+#else
     int verify = verify_peer ? TLS_PEER_VERIFY_REQUIRED : TLS_PEER_VERIFY_NONE;
+#endif
     result = zsock_setsockopt(transport->socket_fd, SOL_TLS, TLS_SEC_TAG_LIST, tags, sizeof tags);
     if (result == 0)
         result = zsock_setsockopt(transport->socket_fd, SOL_TLS, TLS_HOSTNAME, hostname,

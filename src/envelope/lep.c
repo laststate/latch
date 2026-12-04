@@ -1150,13 +1150,16 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
             ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
             return result;
         }
+        ls_enter_critical();
         for (size_t index = 0u; index < ls_runtime.envelope_nonce_count; ++index) {
             if (ls_constant_time_equal(nonce, ls_runtime.envelope_nonce_history[index],
                                        LS_XCHACHA20_NONCE_SIZE)) {
+                ls_leave_critical();
                 ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
                 return LS_EAUTH;
             }
         }
+        ls_leave_critical();
 
         uint32_t key_id = ls_runtime.security_policy.key_id;
         write_u32(nonce + 24u, key_id);
@@ -1190,6 +1193,16 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
 
         uint32_t payload_crc = ls_crc32(out + LS_LEP_HEADER_SIZE, metadata_size + payload.length);
         write_u32(out + crc_offset, payload_crc);
+        ls_enter_critical();
+        /* Re-check inside the critical section: another core may have recorded it. */
+        for (size_t index = 0u; index < ls_runtime.envelope_nonce_count; ++index) {
+            if (ls_constant_time_equal(nonce, ls_runtime.envelope_nonce_history[index],
+                                       LS_XCHACHA20_NONCE_SIZE)) {
+                ls_leave_critical();
+                ls_secure_zero(out, crc_offset + 4u + authentication_size);
+                return LS_EAUTH;
+            }
+        }
         ls_memcpy(ls_runtime.envelope_nonce_history[ls_runtime.envelope_nonce_next], nonce,
                   LS_XCHACHA20_NONCE_SIZE);
         ls_runtime.envelope_nonce_next =
@@ -1197,6 +1210,7 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
         if (ls_runtime.envelope_nonce_count < LS_NONCE_HISTORY_DEPTH) {
             ++ls_runtime.envelope_nonce_count;
         }
+        ls_leave_critical();
         *length = crc_offset + 4u + authentication_size;
     } else {
         size_t crc_offset = LS_LEP_HEADER_SIZE + payload.length;
@@ -1443,6 +1457,12 @@ ls_result_t ls_envelope_visit_secure(const uint8_t *data, size_t length, uint8_t
     if (result != LS_OK) {
         return result;
     }
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    /* Production: replay-checked visitor is required for authenticated input. */
+    if (info.flags & LS_ENVELOPE_AUTHENTICATED) {
+        return LS_EAUTH;
+    }
+#endif
     if (!(info.flags & LS_ENVELOPE_ENCRYPTED)) {
         if (info.flags & LS_ENVELOPE_AUTHENTICATED) {
             result = ls_envelope_verify_auth(data, length);

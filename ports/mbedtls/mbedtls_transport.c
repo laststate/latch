@@ -13,7 +13,13 @@ static bool available(void *context) {
     ls_mbedtls_transport_t *transport = (ls_mbedtls_transport_t *)context;
     if (!transport || !transport->ssl || !mbedtls_ssl_get_ciphersuite(transport->ssl))
         return false;
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    if (!transport->require_verified_peer)
+        return false;
+    return mbedtls_ssl_get_verify_result(transport->ssl) == 0;
+#else
     return !transport->require_verified_peer || mbedtls_ssl_get_verify_result(transport->ssl) == 0;
+#endif
 }
 static size_t maximum_payload(void *context) {
     ls_mbedtls_transport_t *transport = (ls_mbedtls_transport_t *)context;
@@ -53,6 +59,10 @@ ls_result_t ls_mbedtls_transport_init(ls_mbedtls_transport_t *transport, mbedtls
                                       size_t maximum_payload_size, bool require_verified_peer) {
     if (!transport || !ssl || !maximum_payload_size)
         return LS_EINVAL;
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    if (!require_verified_peer)
+        return LS_EINVAL;
+#endif
     *transport = (ls_mbedtls_transport_t){0};
     transport->ssl = ssl;
     transport->configured_mtu = maximum_payload_size;

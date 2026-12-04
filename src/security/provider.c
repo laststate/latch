@@ -62,6 +62,28 @@ static ls_result_t provider_known_answer_test(const ls_crypto_provider_t *provid
                                              ciphertext, recovered, sizeof recovered, tag);
     if (r != LS_OK || !bytes_equal(recovered, plaintext, sizeof recovered))
         return LS_EAUTH;
+    /* Verify-only decrypt (plaintext == NULL) must authenticate without writing. */
+    r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad, sizeof aad - 1u,
+                                             ciphertext, NULL, sizeof recovered, tag);
+    if (r != LS_OK)
+        return LS_EAUTH;
+    /* Tampered AAD must not authenticate. */
+    r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad + 1u,
+                                             sizeof aad - 2u, ciphertext, NULL, sizeof recovered,
+                                             tag);
+    if (r == LS_OK)
+        return LS_EAUTH;
+    /* Tampered ciphertext must not authenticate. */
+    {
+        uint8_t tampered[14];
+        ls_memcpy(tampered, ciphertext, sizeof tampered);
+        tampered[0] ^= 1u;
+        r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad, sizeof aad - 1u,
+                                                 tampered, NULL, sizeof tampered, tag);
+        ls_secure_zero(tampered, sizeof tampered);
+        if (r == LS_OK)
+            return LS_EAUTH;
+    }
     tag[0] ^= 1u;
     r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad, sizeof aad - 1u,
                                              ciphertext, recovered, sizeof recovered, tag);
@@ -70,6 +92,36 @@ static ls_result_t provider_known_answer_test(const ls_crypto_provider_t *provid
     ls_secure_zero(ciphertext, sizeof ciphertext);
     ls_secure_zero(tag, sizeof tag);
     return r == LS_EAUTH ? LS_OK : LS_EAUTH;
+}
+
+ls_result_t ls_security_set_entropy_provider(const ls_crypto_entropy_provider_t *provider) {
+    if (!provider || !provider->name || !provider->name[0] || !provider->version ||
+        !provider->version[0] || !provider->audit_reference || !provider->audit_reference[0] ||
+        !provider->random)
+        return LS_EINVAL;
+    if (!assurance_meets_policy(provider->assurance))
+        return LS_EAUTH;
+    ls_enter_critical();
+    ls_runtime.entropy_provider = *provider;
+    ls_runtime.has_entropy_provider = true;
+    ls_leave_critical();
+    return LS_OK;
+}
+
+void ls_security_clear_entropy_provider(void) {
+    ls_enter_critical();
+    ls_secure_zero(&ls_runtime.entropy_provider, sizeof ls_runtime.entropy_provider);
+    ls_runtime.has_entropy_provider = false;
+    ls_leave_critical();
+}
+
+bool ls_security_entropy_provider_ready(void) {
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    return ls_runtime.has_entropy_provider &&
+           assurance_meets_policy(ls_runtime.entropy_provider.assurance);
+#else
+    return ls_runtime.has_entropy_provider;
+#endif
 }
 
 ls_result_t ls_security_set_crypto_provider(const ls_crypto_provider_t *provider) {

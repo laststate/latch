@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+// No-op by default. Only the test-only `link-c` feature emits link search paths.
+fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    #[cfg(feature = "link-c")]
+    {
+        if let Ok(dir) = std::env::var("LATCH_C_LIB_DIR") {
+            println!("cargo:rustc-link-search=native={dir}");
+            println!("cargo:rustc-link-lib=static=latch");
+        }
+    }
+}
