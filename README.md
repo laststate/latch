@@ -2,6 +2,7 @@
 
 ![Latch pipeline: a hard fault becomes a retained snapshot, survives reboot in a spool, then ships as a LEP envelope.](docs/assets/latch-card.svg)
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/laststate/latch/badge)](https://scorecard.dev/viewer/?uri=github.com/laststate/latch)
 [![CI workflow status on prod](https://github.com/laststate/latch/actions/workflows/ci.yml/badge.svg?branch=prod)](https://github.com/laststate/latch/actions/workflows/ci.yml)
 [![Code coverage from Codecov](https://codecov.io/github/laststate/latch/graph/badge.svg)](https://codecov.io/github/laststate/latch)
 [![Licensed under Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -168,3 +169,4 @@ Release automation validates the compact distribution and generates archives, ch
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
