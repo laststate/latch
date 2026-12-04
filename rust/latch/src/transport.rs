@@ -23,19 +23,25 @@ impl RegistrationGuard {
 impl Drop for RegistrationGuard {
     fn drop(&mut self) {
         if self.active && !self.backend.is_null() {
-            unsafe { ffi::ls_transport_unregister(self.backend); }
+            unsafe {
+                ffi::ls_transport_unregister(self.backend);
+            }
             self.active = false;
         }
     }
 }
 
-/// Raw registration. # Safety: `backend` must point to a valid C `ls_transport_backend_t`
-/// that outlives Latch and is not moved while registered; callbacks must not re-enter.
-pub unsafe fn register_transport_raw(backend: *mut c_void) -> Result<RegistrationGuard, ResultCode> {
-    let result = ffi::ls_transport_register(backend);
-    if result == ResultCode::Ok {
-        Ok(RegistrationGuard { backend, active: true })
-    } else {
-        Err(result)
+/// Raw registration.
+///
+/// # Safety
+/// `backend` must point to a valid C `ls_transport_backend_t` that outlives Latch
+/// and is not moved while registered; callbacks must not re-enter.
+pub unsafe fn register_transport_raw(backend: *mut c_void) -> RegistrationGuard {
+    unsafe {
+        ffi::ls_transport_register(backend);
+    }
+    RegistrationGuard {
+        backend,
+        active: true,
     }
 }

@@ -2,22 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `no_std` Rust facade over the compact C Latch runtime. No allocation; no default dependencies.
 
-pub mod ffi;
-pub mod runtime;
-pub mod security;
 pub mod capture;
+pub mod ffi;
 pub mod lep;
 pub mod provisioning;
+#[cfg(all(
+    feature = "reviewed-crypto-provider",
+    feature = "acknowledge-reviewed-not-audited"
+))]
+pub mod reviewed_crypto;
+pub mod runtime;
+pub mod security;
 pub mod storage;
 pub mod transport;
 
 pub use ffi::{Identity, OpaqueContext, ResultCode, Severity};
-pub use lep::{
-    DecodeError, Envelope, ReplayWindow, Tlv, TlvIterator, VerifiedEnvelope, crc32,
-    AEAD_TAG_SIZE, ENVELOPE_AEAD, ENVELOPE_AUTHENTICATED, ENVELOPE_ENCRYPTED, ENVELOPE_KNOWN_FLAGS,
-    ENVELOPE_SECURITY_METADATA_SIZE, ENVELOPE_TRUNCATED, HMAC_SHA256_SIZE, LEP_CURRENT_VERSION,
-    LEP_HEADER_SIZE, LEP_VERSION_1,
-};
+pub use lep::{DecodeError, Envelope, ReplayWindow, Tlv, TlvIterator, VerifiedEnvelope, crc32};
 
 pub const LEP_HEADER_SIZE: usize = lep::LEP_HEADER_SIZE;
 pub const LEP_VERSION_1: u8 = lep::LEP_VERSION_1;
@@ -38,7 +38,13 @@ pub const ENVELOPE_SECURITY_METADATA_SIZE: usize = lep::ENVELOPE_SECURITY_METADA
 pub const AEAD_TAG_SIZE: usize = lep::AEAD_TAG_SIZE;
 pub const HMAC_SHA256_SIZE: usize = lep::HMAC_SHA256_SIZE;
 
-pub use capture::{Span, boot_loop_detected, breadcrumb, build_id, capture, metric_i32, metric_u32};
+pub use capture::{
+    Span, boot_loop_detected, breadcrumb, build_id, capture, metric_i32, metric_u32,
+};
 
-pub fn boot() -> ResultCode { unsafe { ffi::ls_boot() } }
-pub fn flush() -> ResultCode { unsafe { ffi::ls_flush() } }
+pub fn boot() -> ResultCode {
+    unsafe { ffi::ls_boot() }
+}
+pub fn flush() -> ResultCode {
+    unsafe { ffi::ls_flush() }
+}

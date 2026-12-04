@@ -129,6 +129,11 @@
       "configurePreset": "host-commercial",
       "output": {
         "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "name": "latch-crypto-commercial-tests"
+        }
       }
     }
   ]

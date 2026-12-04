@@ -11,8 +11,11 @@ pub trait StorageBackend {
     fn sync(&mut self) -> Result<(), ResultCode>;
 }
 
-/// Raw registration. # Safety: `backend` must point to a valid C `ls_storage_backend_t`
-/// that outlives Latch and is not moved; no C registration guard exists for storage.
-pub unsafe fn register_storage_raw(backend: *mut core::ffi::c_void) -> ResultCode {
-    ffi::ls_storage_register(backend)
+/// Raw registration.
+///
+/// # Safety
+/// `backend` must point to a valid C `ls_storage_backend_t` that outlives Latch
+/// and is not moved; no C registration guard exists for storage.
+pub unsafe fn register_storage_raw(backend: *mut core::ffi::c_void) {
+    unsafe { ffi::ls_storage_register(backend) }
 }

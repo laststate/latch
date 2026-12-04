@@ -53,10 +53,12 @@ impl Drop for Span {
 
 /// Fault/ISR-only writers. C emergency-stack and bounded-buffer invariants apply.
 pub mod fault {
-    /// # Safety: caller must guarantee C `ls_capture_minimal_fault` preconditions
-    /// (emergency stack, bounded retained region, no callbacks). Not wrapped safe.
-    pub unsafe fn capture_minimal_fault() {
-        // Requires an FFI binding added with the C layout mirror; intentionally
-        // not a safe convenience. Kept `unsafe` and empty to avoid inventing API.
+    /// # Safety
+    /// Caller must guarantee C `ls_capture_minimal_context_fault` preconditions:
+    /// emergency stack, valid `ls_arch_context_t`, bounded retained region, no callbacks.
+    pub unsafe fn capture_minimal_context_fault(context: *const core::ffi::c_void) {
+        unsafe {
+            crate::ffi::ls_capture_minimal_context_fault(context);
+        }
     }
 }

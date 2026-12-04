@@ -2,6 +2,7 @@
 // No-op by default. Only the test-only `link-c` feature emits link search paths.
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=LATCH_C_LIB_DIR");
     #[cfg(feature = "link-c")]
     {
         if let Ok(dir) = std::env::var("LATCH_C_LIB_DIR") {

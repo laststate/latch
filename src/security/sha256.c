@@ -266,7 +266,7 @@ void ls_security_set_random_provider(ls_crypto_random_fn random, void *context) 
 }
 ls_result_t ls_security_random(uint8_t *output, size_t length) {
     if (!output && length)
-        return LS_EINVAL;
+        return LS_ENOTSUP;
 #if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
     if (ls_runtime.has_entropy_provider && ls_security_entropy_provider_ready()) {
         ls_result_t r = ls_runtime.entropy_provider.random(ls_runtime.entropy_provider.context, output, length);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! LEP v1 parsing + authenticated receive.
 use crate::ffi::{self, ResultCode};
+use core::ffi::c_void;
 
 pub const LEP_HEADER_SIZE: usize = 24;
 pub const LEP_VERSION_1: u8 = 1;
@@ -9,7 +10,8 @@ pub const ENVELOPE_AUTHENTICATED: u8 = 1;
 pub const ENVELOPE_ENCRYPTED: u8 = 2;
 pub const ENVELOPE_AEAD: u8 = 4;
 pub const ENVELOPE_TRUNCATED: u8 = 8;
-pub const ENVELOPE_KNOWN_FLAGS: u8 = ENVELOPE_AUTHENTICATED | ENVELOPE_ENCRYPTED | ENVELOPE_AEAD | ENVELOPE_TRUNCATED;
+pub const ENVELOPE_KNOWN_FLAGS: u8 =
+    ENVELOPE_AUTHENTICATED | ENVELOPE_ENCRYPTED | ENVELOPE_AEAD | ENVELOPE_TRUNCATED;
 pub const ENVELOPE_SECURITY_METADATA_SIZE: usize = 28;
 pub const AEAD_TAG_SIZE: usize = 16;
 pub const HMAC_SHA256_SIZE: usize = 32;
@@ -56,15 +58,27 @@ impl<'a> Envelope<'a> {
             return Err(DecodeError::Flags);
         }
         let encrypted = flags & ENVELOPE_ENCRYPTED != 0;
-        let metadata_size = if encrypted { ENVELOPE_SECURITY_METADATA_SIZE } else { 0 };
-        let authentication_size = if encrypted { AEAD_TAG_SIZE } else if flags & ENVELOPE_AUTHENTICATED != 0 { HMAC_SHA256_SIZE } else { 0 };
+        let metadata_size = if encrypted {
+            ENVELOPE_SECURITY_METADATA_SIZE
+        } else {
+            0
+        };
+        let authentication_size = if encrypted {
+            AEAD_TAG_SIZE
+        } else if flags & ENVELOPE_AUTHENTICATED != 0 {
+            HMAC_SHA256_SIZE
+        } else {
+            0
+        };
         let payload_len = read_u32(&data[16..]) as usize;
         let overhead = LEP_HEADER_SIZE
             .checked_add(metadata_size)
             .and_then(|v| v.checked_add(4))
             .and_then(|v| v.checked_add(authentication_size))
             .ok_or(DecodeError::Length)?;
-        let total = overhead.checked_add(payload_len).ok_or(DecodeError::Length)?;
+        let total = overhead
+            .checked_add(payload_len)
+            .ok_or(DecodeError::Length)?;
         if data.len() != total {
             return Err(DecodeError::Length);
         }
@@ -93,13 +107,25 @@ impl<'a> Envelope<'a> {
         })
     }
 
-    pub fn is_truncated(&self) -> bool { self.flags & ENVELOPE_TRUNCATED != 0 }
-    pub fn payload(&self) -> &'a [u8] { self.payload }
-    pub fn raw(&self) -> &'a [u8] { self.raw }
-    pub fn tlvs(&self) -> TlvIterator<'a> { TlvIterator { remaining: self.payload, failed: false, encrypted: self.encrypted } }
+    pub fn is_truncated(&self) -> bool {
+        self.flags & ENVELOPE_TRUNCATED != 0
+    }
+    pub fn payload(&self) -> &'a [u8] {
+        self.payload
+    }
+    pub fn raw(&self) -> &'a [u8] {
+        self.raw
+    }
+    pub fn tlvs(&self) -> TlvIterator<'a> {
+        TlvIterator {
+            remaining: self.payload,
+            failed: false,
+            encrypted: self.encrypted,
+        }
+    }
 
     /// Verify HMAC/AEAD through the C runtime. Structural `parse` is not authentication.
-    pub fn verify_auth(&self) -> Result<VerifiedEnvelope<'a>, ResultCode> {
+    pub fn verify_auth(&self) -> Result<VerifiedEnvelope<'_>, ResultCode> {
         let result = unsafe { ffi::ls_envelope_verify_auth(self.raw.as_ptr(), self.raw.len()) };
         if result == ResultCode::Ok {
             Ok(VerifiedEnvelope { inner: self })
@@ -112,20 +138,60 @@ impl<'a> Envelope<'a> {
     pub fn decrypt_payload<'b>(&self, workspace: &'b mut [u8]) -> Result<&'b [u8], ResultCode> {
         let mut plaintext_length = 0usize;
         let result = unsafe {
-            ffi::ls_envelope_decrypt_payload(self.raw.as_ptr(), self.raw.len(), workspace.as_mut_ptr(), workspace.len(), &mut plaintext_length)
+            ffi::ls_envelope_decrypt_payload(
+                self.raw.as_ptr(),
+                self.raw.len(),
+                workspace.as_mut_ptr(),
+                workspace.len(),
+                &mut plaintext_length,
+            )
         };
         if result != ResultCode::Ok {
-            for b in workspace.iter_mut() { *b = 0; }
+            for b in workspace.iter_mut() {
+                *b = 0;
+            }
             return Err(result);
         }
         if plaintext_length > workspace.len() {
-            for b in workspace.iter_mut() { *b = 0; }
+            for b in workspace.iter_mut() {
+                *b = 0;
+            }
             return Err(ResultCode::NoSpace);
         }
         let len = plaintext_length;
         let slice = &workspace[..len];
         // caller-owned; we cannot zeroize while returning borrowed slice; caller zeroizes.
         Ok(slice)
+    }
+
+    /// Replay-checked authenticated receive. Caller-owned `replay` and `workspace`.
+    ///
+    /// # Safety
+    /// `context` must be valid for `visitor`, which must not re-enter Latch.
+    pub unsafe fn visit_secure_replay(
+        &self,
+        replay: &mut ReplayWindow,
+        workspace: &mut [u8],
+        visitor: TlvVisitor,
+        context: *mut c_void,
+    ) -> ResultCode {
+        let result = unsafe {
+            ffi::ls_envelope_visit_secure_replay(
+                self.raw.as_ptr(),
+                self.raw.len(),
+                replay as *mut ReplayWindow as *mut c_void,
+                workspace.as_mut_ptr(),
+                workspace.len(),
+                visitor,
+                context,
+            )
+        };
+        if result != ResultCode::Ok {
+            for b in workspace.iter_mut() {
+                *b = 0;
+            }
+        }
+        result
     }
 }
 
@@ -134,10 +200,18 @@ pub struct VerifiedEnvelope<'a> {
 }
 
 impl<'a> VerifiedEnvelope<'a> {
-    pub fn envelope(&self) -> &'a Envelope<'a> { self.inner }
-    pub fn payload(&self) -> &'a [u8] { self.inner.payload }
-    pub fn tlvs(&self) -> TlvIterator<'a> { self.inner.tlvs() }
+    pub fn envelope(&self) -> &'a Envelope<'a> {
+        self.inner
+    }
+    pub fn payload(&self) -> &'a [u8] {
+        self.inner.payload
+    }
+    pub fn tlvs(&self) -> TlvIterator<'a> {
+        self.inner.tlvs()
+    }
 }
+
+pub type TlvVisitor = Option<unsafe extern "C" fn(*mut c_void, u16, *const u8, u16) -> ResultCode>;
 
 #[repr(C)]
 pub struct ReplayWindow {
@@ -146,8 +220,20 @@ pub struct ReplayWindow {
     pub initialized: bool,
 }
 
+impl Default for ReplayWindow {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ReplayWindow {
-    pub fn new() -> Self { Self { highest_sequence: 0, seen_sequences: 0, initialized: false } }
+    pub fn new() -> Self {
+        Self {
+            highest_sequence: 0,
+            seen_sequences: 0,
+            initialized: false,
+        }
+    }
 }
 
 pub struct Tlv<'a> {
@@ -164,13 +250,26 @@ pub struct TlvIterator<'a> {
 impl<'a> Iterator for TlvIterator<'a> {
     type Item = Result<Tlv<'a>, DecodeError>;
     fn next(&mut self) -> Option<Self::Item> {
-        if self.failed { return None; }
-        if self.encrypted { self.failed = true; return Some(Err(DecodeError::Encrypted)); }
-        if self.remaining.is_empty() { return None; }
-        if self.remaining.len() < 4 { self.failed = true; return Some(Err(DecodeError::Tlv)); }
+        if self.failed {
+            return None;
+        }
+        if self.encrypted {
+            self.failed = true;
+            return Some(Err(DecodeError::Encrypted));
+        }
+        if self.remaining.is_empty() {
+            return None;
+        }
+        if self.remaining.len() < 4 {
+            self.failed = true;
+            return Some(Err(DecodeError::Tlv));
+        }
         let field_type = read_u16(self.remaining);
         let length = read_u16(&self.remaining[2..]) as usize;
-        if field_type == 0 || self.remaining.len() < 4 + length { self.failed = true; return Some(Err(DecodeError::Tlv)); }
+        if field_type == 0 || self.remaining.len() < 4 + length {
+            self.failed = true;
+            return Some(Err(DecodeError::Tlv));
+        }
         let value = &self.remaining[4..4 + length];
         self.remaining = &self.remaining[4 + length..];
         Some(Ok(Tlv { field_type, value }))
@@ -178,7 +277,9 @@ impl<'a> Iterator for TlvIterator<'a> {
 }
 
 fn flags_valid(flags: u8) -> bool {
-    if flags & !ENVELOPE_KNOWN_FLAGS != 0 { return false; }
+    if flags & !ENVELOPE_KNOWN_FLAGS != 0 {
+        return false;
+    }
     let authenticated = flags & ENVELOPE_AUTHENTICATED != 0;
     let encrypted = flags & ENVELOPE_ENCRYPTED != 0;
     let aead = flags & ENVELOPE_AEAD != 0;
@@ -187,23 +288,33 @@ fn flags_valid(flags: u8) -> bool {
 
 fn validate_tlvs(mut payload: &[u8]) -> Result<(), DecodeError> {
     while !payload.is_empty() {
-        if payload.len() < 4 { return Err(DecodeError::Payload); }
+        if payload.len() < 4 {
+            return Err(DecodeError::Payload);
+        }
         let field_type = read_u16(payload);
         let length = read_u16(&payload[2..]) as usize;
-        if field_type == 0 || payload.len() < 4 + length { return Err(DecodeError::Payload); }
+        if field_type == 0 || payload.len() < 4 + length {
+            return Err(DecodeError::Payload);
+        }
         payload = &payload[4 + length..];
     }
     Ok(())
 }
 
-fn read_u16(data: &[u8]) -> u16 { u16::from_le_bytes([data[0], data[1]]) }
-fn read_u32(data: &[u8]) -> u32 { u32::from_le_bytes([data[0], data[1], data[2], data[3]]) }
+fn read_u16(data: &[u8]) -> u16 {
+    u16::from_le_bytes([data[0], data[1]])
+}
+fn read_u32(data: &[u8]) -> u32 {
+    u32::from_le_bytes([data[0], data[1], data[2], data[3]])
+}
 
 pub fn crc32(data: &[u8]) -> u32 {
     let mut crc = 0xffff_ffffu32;
     for byte in data {
         crc ^= *byte as u32;
-        for _ in 0..8 { crc = (crc >> 1) ^ (0xedb8_8320u32 & (0u32.wrapping_sub(crc & 1))); }
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320u32 & (0u32.wrapping_sub(crc & 1)));
+        }
     }
     !crc
 }
@@ -219,7 +330,9 @@ mod tests {
     ];
 
     #[test]
-    fn crc_vector() { assert_eq!(crc32(b"123456789"), 0xcbf4_3926); }
+    fn crc_vector() {
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    }
 
     #[test]
     fn parses_shared_golden_vector() {

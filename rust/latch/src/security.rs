@@ -23,9 +23,7 @@ impl Key {
 impl Drop for Key {
     fn drop(&mut self) {
         unsafe { ffi::ls_secure_zero(self.bytes.as_mut_ptr().cast::<c_void>(), self.bytes.len()) };
-        for b in &mut self.bytes {
-            *b = 0;
-        }
+        self.bytes.fill(0);
     }
 }
 
@@ -62,9 +60,45 @@ pub struct CryptoProvider {
     pub audit_reference: *const c_char,
     pub assurance: CryptoAssurance,
     pub context: *mut c_void,
-    pub hkdf_sha256: Option<unsafe extern "C" fn(*mut c_void, *const u8, usize, *const u8, usize, *const u8, usize, *mut u8, usize) -> ResultCode>,
-    pub xchacha20_poly1305_encrypt: Option<unsafe extern "C" fn(*mut c_void, *const u8, *const u8, *const u8, usize, *const u8, *mut u8, usize, *mut u8) -> ResultCode>,
-    pub xchacha20_poly1305_decrypt: Option<unsafe extern "C" fn(*mut c_void, *const u8, *const u8, *const u8, usize, *const u8, *mut u8, usize, *const u8) -> ResultCode>,
+    pub hkdf_sha256: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const u8,
+            usize,
+            *const u8,
+            usize,
+            *const u8,
+            usize,
+            *mut u8,
+            usize,
+        ) -> ResultCode,
+    >,
+    pub xchacha20_poly1305_encrypt: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const u8,
+            *const u8,
+            *const u8,
+            usize,
+            *const u8,
+            *mut u8,
+            usize,
+            *mut u8,
+        ) -> ResultCode,
+    >,
+    pub xchacha20_poly1305_decrypt: Option<
+        unsafe extern "C" fn(
+            *mut c_void,
+            *const u8,
+            *const u8,
+            *const u8,
+            usize,
+            *const u8,
+            *mut u8,
+            usize,
+            *const u8,
+        ) -> ResultCode,
+    >,
 }
 
 #[repr(C)]
@@ -107,7 +141,32 @@ impl Security {
     }
 
     pub fn set_entropy_provider(provider: &EntropyProvider) -> ResultCode {
-        unsafe { ffi::ls_security_set_entropy_provider(provider as *const EntropyProvider as *const c_void) }
+        unsafe {
+            ffi::ls_security_set_entropy_provider(
+                provider as *const EntropyProvider as *const c_void,
+            )
+        }
+    }
+
+    pub fn set_crypto_provider(provider: &CryptoProvider) -> ResultCode {
+        unsafe {
+            ffi::ls_security_set_crypto_provider(provider as *const CryptoProvider as *const c_void)
+        }
+    }
+
+    /// Optional RustCrypto provider. NOT formally audited. Requires
+    /// `reviewed-crypto-provider` + `acknowledge-reviewed-not-audited` features.
+    /// Rejected by `LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER`.
+    #[cfg(all(
+        feature = "reviewed-crypto-provider",
+        feature = "acknowledge-reviewed-not-audited"
+    ))]
+    pub fn install_reviewed_crypto_provider() -> ResultCode {
+        crate::reviewed_crypto::install_reviewed_crypto_provider()
+    }
+
+    pub fn clear_crypto_provider() {
+        unsafe { ffi::ls_security_clear_crypto_provider() }
     }
 
     pub fn clear_entropy_provider() {

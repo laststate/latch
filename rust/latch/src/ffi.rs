@@ -61,6 +61,57 @@ pub struct Identity {
 }
 
 pub type OpaqueContext = *mut c_void;
+pub type Architecture = i32;
+pub type ResetReason = i32;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ResetInfo {
+    pub reason: ResetReason,
+    pub raw_reason: u32,
+    pub boot_count: u32,
+    pub previous_uptime_ms: u32,
+    pub expected: bool,
+    pub crash_pending: bool,
+    pub boot_loop: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Platform {
+    pub architecture: Architecture,
+    pub rtos: *const c_char,
+    pub region: *const c_char,
+    pub device_group: *const c_char,
+    pub timestamp_ms: Option<unsafe extern "C" fn(*mut c_void) -> u32>,
+    pub timestamp_context: *mut c_void,
+    pub reset: Option<unsafe extern "C" fn(*mut c_void)>,
+    pub reset_context: *mut c_void,
+    pub reset_info: Option<unsafe extern "C" fn(*mut c_void) -> ResetInfo>,
+    pub reset_info_context: *mut c_void,
+    pub enter_critical: Option<unsafe extern "C" fn(*mut c_void)>,
+    pub leave_critical: Option<unsafe extern "C" fn(*mut c_void)>,
+    pub critical_context: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Config {
+    pub identity: *const Identity,
+    pub architecture: Architecture,
+    pub rtos: *const c_char,
+    pub region: *const c_char,
+    pub device_group: *const c_char,
+    pub timestamp_ms: Option<unsafe extern "C" fn(*mut c_void) -> u32>,
+    pub timestamp_context: *mut c_void,
+    pub reset: Option<unsafe extern "C" fn(*mut c_void)>,
+    pub reset_context: *mut c_void,
+    pub reset_info: Option<unsafe extern "C" fn(*mut c_void) -> ResetInfo>,
+    pub reset_info_context: *mut c_void,
+    pub enter_critical: Option<unsafe extern "C" fn(*mut c_void)>,
+    pub leave_critical: Option<unsafe extern "C" fn(*mut c_void)>,
+    pub critical_context: *mut c_void,
+}
 
 unsafe extern "C" {
     pub fn ls_boot() -> ResultCode;
@@ -74,16 +125,40 @@ unsafe extern "C" {
     pub fn ls_boot_loop_detected() -> bool;
     pub fn ls_build_id() -> *const c_char;
     pub fn ls_init(config: *const c_void) -> ResultCode;
-    pub fn ls_default_config(config: *mut c_void, identity: *const Identity, platform: *const c_void);
+    pub fn ls_default_config(
+        config: *mut Config,
+        identity: *const Identity,
+        platform: *const Platform,
+    ) -> ResultCode;
     pub fn ls_quickstart(options: *const c_void) -> ResultCode;
-    pub fn ls_config_validate(config: *const c_void) -> ResultCode;
+    pub fn ls_config_validate(config: *const Config, out: *mut c_void, capacity: usize) -> usize;
     pub fn ls_diagnose(out: *mut c_void, capacity: usize) -> usize;
-    pub fn ls_storage_register(backend: *mut c_void) -> ResultCode;
-    pub fn ls_transport_register(backend: *mut c_void) -> ResultCode;
-    pub fn ls_transport_unregister(backend: *mut c_void) -> ResultCode;
-    pub fn ls_envelope_validate(data: *const u8, length: usize, info_out: *mut c_void) -> ResultCode;
+    pub fn ls_storage_register(backend: *mut c_void);
+    pub fn ls_transport_register(backend: *mut c_void);
+    pub fn ls_transport_unregister(backend: *mut c_void);
+    pub fn ls_capture_minimal_context_fault(context: *const c_void);
+    pub fn ls_envelope_validate(
+        data: *const u8,
+        length: usize,
+        info_out: *mut c_void,
+    ) -> ResultCode;
     pub fn ls_envelope_verify_auth(data: *const u8, length: usize) -> ResultCode;
-    pub fn ls_envelope_decrypt_payload(data: *const u8, length: usize, plaintext: *mut u8, capacity: usize, plaintext_length: *mut usize) -> ResultCode;
+    pub fn ls_envelope_decrypt_payload(
+        data: *const u8,
+        length: usize,
+        plaintext: *mut u8,
+        capacity: usize,
+        plaintext_length: *mut usize,
+    ) -> ResultCode;
+    pub fn ls_envelope_visit_secure_replay(
+        data: *const u8,
+        length: usize,
+        replay: *mut c_void,
+        workspace: *mut u8,
+        workspace_size: usize,
+        visitor: Option<unsafe extern "C" fn(*mut c_void, u16, *const u8, u16) -> ResultCode>,
+        context: *mut c_void,
+    ) -> ResultCode;
     pub fn ls_replay_accept(sequence: u32) -> bool;
     pub fn ls_security_set_key(key: *const u8, length: usize) -> ResultCode;
     pub fn ls_security_clear_key();
@@ -112,7 +187,10 @@ mod tests {
         assert_eq!(size_of::<Severity>(), 4);
         assert_eq!(size_of::<i32>(), 4);
         assert_eq!(size_of::<usize>(), size_of::<*const u8>());
-        assert_eq!(size_of::<Option<unsafe extern "C" fn()>>(), size_of::<usize>());
+        assert_eq!(
+            size_of::<Option<unsafe extern "C" fn()>>(),
+            size_of::<usize>()
+        );
         assert_eq!(size_of::<*const c_char>(), size_of::<usize>());
         assert_eq!(align_of::<ResultCode>(), align_of::<i32>());
     }

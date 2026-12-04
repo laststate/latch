@@ -16,7 +16,10 @@ impl<'a> Config<'a> {
     /// outlive the runtime and are not mutated while registered.
     pub unsafe fn from_raw(raw: *const c_void, identity: &'a Identity) -> Self {
         let _ = identity;
-        Self { raw, _identity: PhantomData }
+        Self {
+            raw,
+            _identity: PhantomData,
+        }
     }
 }
 
@@ -29,7 +32,10 @@ impl<'a> Runtime<'a> {
     pub fn init(config: &Config<'a>) -> Result<Self, ResultCode> {
         let result = unsafe { ffi::ls_init(config.raw) };
         if result == ResultCode::Ok {
-            Ok(Self { _identity: PhantomData, _not_send_sync: PhantomData })
+            Ok(Self {
+                _identity: PhantomData,
+                _not_send_sync: PhantomData,
+            })
         } else {
             Err(result)
         }

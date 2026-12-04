@@ -34,7 +34,13 @@ unsafe extern "C" {
     fn ls_provisioning_revoke() -> ResultCode;
     fn ls_provisioning_decommission() -> ResultCode;
     fn ls_provisioning_decommission_secure(element: *const c_void) -> ResultCode;
-    fn ls_provisioning_attest(element: *const c_void, challenge: *const u8, challenge_length: usize, digest: *mut u8, signature: *mut u8) -> ResultCode;
+    fn ls_provisioning_attest(
+        element: *const c_void,
+        challenge: *const u8,
+        challenge_length: usize,
+        digest: *mut u8,
+        signature: *mut u8,
+    ) -> ResultCode;
 }
 
 pub struct Provisioning;
@@ -64,11 +70,28 @@ impl Provisioning {
         unsafe { ls_provisioning_decommission() }
     }
 
-    pub fn decommission_secure(element: *const c_void) -> ResultCode {
+    /// # Safety
+    /// `element` must point to a valid `ls_secure_element_t`.
+    pub unsafe fn decommission_secure(element: *const c_void) -> ResultCode {
         unsafe { ls_provisioning_decommission_secure(element) }
     }
 
-    pub fn attest(element: *const c_void, challenge: &[u8], digest: &mut [u8; 32], signature: &mut [u8; 64]) -> ResultCode {
-        unsafe { ls_provisioning_attest(element, challenge.as_ptr(), challenge.len(), digest.as_mut_ptr(), signature.as_mut_ptr()) }
+    /// # Safety
+    /// `element` must point to a valid `ls_secure_element_t`.
+    pub unsafe fn attest(
+        element: *const c_void,
+        challenge: &[u8],
+        digest: &mut [u8; 32],
+        signature: &mut [u8; 64],
+    ) -> ResultCode {
+        unsafe {
+            ls_provisioning_attest(
+                element,
+                challenge.as_ptr(),
+                challenge.len(),
+                digest.as_mut_ptr(),
+                signature.as_mut_ptr(),
+            )
+        }
     }
 }
