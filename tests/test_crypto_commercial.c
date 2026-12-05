@@ -84,9 +84,8 @@ static ls_result_t failing_entropy(void *c, uint8_t *output, size_t length) {
 }
 
 int main(void) {
-    ls_identity_t identity = {.project_id = "commercial",
-                              .device_id = "test",
-                              .firmware_build_id = "commercial1"};
+    ls_identity_t identity = {
+        .project_id = "commercial", .device_id = "test", .firmware_build_id = "commercial1"};
     ls_config_t config = {.identity = &identity};
     CHECK(ls_init(&config) == LS_OK);
     uint8_t key[32] = {0}, nonce[24] = {0}, out[1], tag[16];
