@@ -443,7 +443,15 @@ unsafe extern "C" {
     pub fn ls_powerfail_sealed_read(out: *mut PowerfailSealInfo) -> bool;
     pub fn ls_powerfail_sealed_clear();
     pub fn ls_powerfail_recover() -> ResultCode;
-    pub fn ls_ota_stage_candidate(backend: *const c_void, version_counter: u32, signing_key_id: u32, image: *const u8, image_length: usize, signature: *const u8, signature_length: usize) -> ResultCode;
+    pub fn ls_ota_stage_candidate(
+        backend: *const c_void,
+        version_counter: u32,
+        signing_key_id: u32,
+        image: *const u8,
+        image_length: usize,
+        signature: *const u8,
+        signature_length: usize,
+    ) -> ResultCode;
     pub fn ls_ota_confirm_running(backend: *const c_void, version_counter: u32) -> ResultCode;
     pub fn ls_ota_request_rollback(backend: *const c_void, failed_version: u32) -> ResultCode;
     pub fn ls_envelope_validate(

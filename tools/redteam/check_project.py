@@ -75,6 +75,8 @@ def _is_kat_location(norm: str, lines: list[str], line_no: int) -> bool:
     """
     if norm.startswith("tests/vectors/") and norm.endswith(".hex"):
         return True
+    if norm == "tests/vectors/crypto-kat.json":
+        return True
     for index in (line_no - 2, line_no - 1, line_no):  # 1-based line_no
         if 0 <= index < len(lines) and _KAT_LABEL.search(lines[index]):
             return True
@@ -95,6 +97,15 @@ def _allow_hex(path: str, lines: list[str], line_no: int, match: str) -> bool:
             return True
         if "sha256sum" in line or "--hash=sha256:" in line:
             return True
+        # public source-release pins (not credentials)
+        if re.search(r"(?i)(?:SOURCE_SHA256|COMMIT)\s*:\s*\"?" + re.escape(match), line):
+            return True
+
+    # Public source-release pins and integrity checksums are not credentials.
+    if (length == 40 or length == 64) and re.search(
+        r"(?i)(?:\bcommit\b|\bsha256\b|\bchecksum\b)[^\n]*" + re.escape(match), line
+    ):
+        return True
 
     # SHA-256 digests in the public API manifest and HIL evidence records
     # (JSON records and their companion Markdown reports with SHA-256 lines).

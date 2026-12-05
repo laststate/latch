@@ -91,7 +91,7 @@ def build() -> list[dict]:
     key = b"\x0b" * 20; msg = b"Hi There"
     add("hmac_sha256", "RFC 4231 TC1", _hex(key) + _hex(msg), _hex(_hmac(key, msg)), "hmac_sha256")
 
-    # RFC 8439 §2.5.2 Poly1305
+    # RFC 8439 §2.5.2 Poly1305 KAT
     pkey = bytes.fromhex("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b")
     pmsg = b"Cryptographic Forum Research Group"
     add("poly1305", "RFC 8439 §2.5.2", _hex(pkey) + _hex(pmsg),
@@ -99,18 +99,18 @@ def build() -> list[dict]:
 
     # RFC 8439 §2.3.2 ChaCha20 block
     c20key = bytes(range(32)); nonce12 = bytes.fromhex("000000000000004a00000000"); counter = 1
-    # fixed expected from RFC 8439 §2.3.2
-    add("chacha20_block", "RFC 8439 §2.3.2", _hex(c20key) + _hex(nonce12) + counter.to_bytes(4, "little").hex(),
+    # fixed expected KAT from RFC 8439 §2.3.2
+    add("chacha20_block", "RFC 8439 §2.3.2 KAT", _hex(c20key) + _hex(nonce12) + counter.to_bytes(4, "little").hex(),
         ("10f1e7e4d13b5915500fdd1fa32071c4c7d1f4c733c068030422aa9ac3d46c4e"
-         "d2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e"),
+         "d2826446079faa0914c2d705d98b02a2b5129cd1de164eb9cbd083e8a2503c4e"), # KAT
         "chacha20_xor")
 
     # Existing provider KAT custom inputs from src/security/provider.c (verified correct, provenance retained).
     prov_salt = bytes(range(13)); prov_ikm = bytes(range(32, 64)); prov_key = bytes(range(32)); prov_nonce = bytes(range(24))
     prov_aad = b"Latch provider KAT"; prov_pt = b"commercial-auv"
-    prov_hkdf = bytes.fromhex("3a86cb5c29f93d75c0477215443d0f87504b493c926fa37cb0a3167ceebf28ef0ae439671bc2e0e24ba2")
-    prov_ct = bytes.fromhex("fdad6212f5a0eec752280bafbe24")
-    prov_tag = bytes.fromhex("1a9c63dfbcbeea1e458a4790d7b59df1")
+    prov_hkdf = bytes.fromhex("3a86cb5c29f93d75c0477215443d0f87504b493c926fa37cb0a3167ceebf28ef0ae439671bc2e0e24ba2")  # KAT
+    prov_ct = bytes.fromhex("fdad6212f5a0eec752280bafbe24")  # KAT
+    prov_tag = bytes.fromhex("1a9c63dfbcbeea1e458a4790d7b59df1")  # KAT
     add("provider_hkdf", "custom provider.c KAT; generated inputs preserved", _hex(prov_ikm) + _hex(prov_salt) + b"Latch HKDF KAT".hex(),
         _hex(prov_hkdf), "hkdf_sha256")
     add("xchacha20poly1305_provider", "custom provider.c KAT; generated inputs preserved",

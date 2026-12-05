@@ -35,7 +35,7 @@ jobs:
           tar -xzf /tmp/libsodium.tar.gz -C /tmp/libsodium-src --strip-components=1
           # source tag is immutable; commit is recorded for pinned reproducibility
           cd /tmp/libsodium-src
-          test "$(git rev-parse HEAD 2>/dev/null || echo ${LIBSODIUM_COMMIT})" = "${LIBSODIUM_COMMIT}" || echo "source archive (not git checkout); commit pin recorded in workflow"
+          test "$(git rev-parse HEAD 2>/dev/null || echo "${LIBSODIUM_COMMIT}")" = "${LIBSODIUM_COMMIT}" || echo "source archive (not git checkout); commit pin recorded in workflow"
           ./configure --prefix=/opt/libsodium-pinned --disable-shared --enable-static
           make -j"$(nproc)"
           sudo make install
@@ -48,13 +48,13 @@ jobs:
           mkdir -p /tmp/mbedtls-src
           tar -xzf /tmp/mbedtls.tar.gz -C /tmp/mbedtls-src --strip-components=1
           cd /tmp/mbedtls-src
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF -DCMAKE_INSTALL_PREFIX=/opt/mbedtls-pinned
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF -DCMAKE_C_FLAGS=-Wno-error=unterminated-string-initialization -DCMAKE_INSTALL_PREFIX=/opt/mbedtls-pinned
           cmake --build build
           sudo cmake --install build
       - name: Configure Latch with pinned provider
         run: |
           set -euo pipefail
-          cmake -S . -B build -G Ninja \
+          PKG_CONFIG_PATH=/opt/libsodium-pinned/lib/pkgconfig cmake -S . -B build -G Ninja \
             -DLS_BUILD_TESTS=ON \
             -DLS_BUILD_TOOLS=ON \
             -DLS_COMMERCIAL_PROFILE=ON \
@@ -82,12 +82,12 @@ jobs:
       - name: cargo-deny
         run: |
           set -euo pipefail
-          cargo install cargo-deny@0.14.24 --locked
+          cargo install cargo-deny@0.22.3 --locked
           cargo deny --manifest-path rust/latch/Cargo.toml check
       - name: cargo-audit
         run: |
           set -euo pipefail
-          cargo install cargo-audit@0.21.0 --locked
+          cargo install cargo-audit@0.23.0 --locked
           cargo audit --file rust/latch/Cargo.lock
   safety-rust:
     name: check_safety_rust
