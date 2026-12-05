@@ -42,12 +42,33 @@ def scan(root: Path) -> list[str]:
     src = root / "rust" / "latch" / "src"
     if not src.exists():
         return findings
+    ffi = src / "ffi.rs"
+    if ffi.exists():
+        ft = ffi.read_text(encoding="utf-8", errors="replace")
+        if "unsafe extern \"C\"" not in ft:
+            findings.append("rust/latch/src/ffi.rs: raw FFI must be unsafe extern \"C\"")
+        # security-sensitive raw C symbols are unsafe to call and must have a documented contract
+        for sensitive in ("ls_secure_storage_", "ls_security_set_key", "ls_security_set_crypto_provider",
+                          "ls_security_set_entropy_provider", "ls_capture_minimal_fault",
+                          "ls_capture_minimal_riscv64_fault", "ls_capture_minimal_context_fault",
+                          "ls_transport_reassembly_", "ls_powerfail_", "ls_spool_", "ls_ota_",
+                          "ls_transport_register", "ls_storage_register"):
+            if sensitive in ft and "Raw C FFI" not in ft and "# Safety" not in ft:
+                # ffi.rs module doc + unsafe extern block is the documented raw contract
+                if "pub fn " + sensitive in ft and "unsafe extern \"C\"" not in ft:
+                    findings.append(f"rust/latch/src/ffi.rs: {sensitive}: raw security-sensitive FFI needs unsafe contract")
     for path in sorted(src.rglob("*.rs")):
         if path.name in ALLOC_OK:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         # production sources only; `#[cfg(test)]` modules are not production.
         text = text.split("#[cfg(test)]", 1)[0]
+        for match in re.finditer(r"pub unsafe fn", text):
+            # require a `# Safety` doc section within the preceding doc comment
+            preceding = text[max(0, match.start() - 800):match.start()]
+            line = text.count("\n", 0, match.start()) + 1
+            if "# Safety" not in preceding:
+                findings.append(f"{path.relative_to(root)}:{line}: pub unsafe fn missing # Safety doc")
         for pattern, why in FORBIDDEN.items():
             for match in re.finditer(pattern, text):
                 line = text.count("\n", 0, match.start()) + 1

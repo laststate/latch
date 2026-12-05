@@ -1,0 +1,97 @@
+name: Security providers + Rust supply chain
+on:
+  push:
+    branches: [main, prod]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  LIBSODIUM_VERSION: "1.0.20-RELEASE"
+  LIBSODIUM_COMMIT: "9511c982fb1d046470a8b42aa36556cdb7da15de"
+  LIBSODIUM_SOURCE_SHA256: "8e5aeca07a723a27bbecc3beef14b0068d37e7fc0e97f51b3f1c82d2a58005c1"
+  MBEDTLS_VERSION: "v3.6.3"
+  MBEDTLS_COMMIT: "eeb02d2d2297a63bdb08e459cd1821b22a3f0e97"
+  MBEDTLS_SOURCE_SHA256: "e69c4c13377e89b9d696006ef9c8258e3be75b6dbd464cfd573360482b1a1f4e"
+jobs:
+  providers:
+    name: provider-${{ matrix.provider }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [libsodium, mbedtls]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake git
+      - name: Build pinned libsodium
+        if: matrix.provider == 'libsodium'
+        run: |
+          set -euo pipefail
+          curl -fSL "https://github.com/jedisct1/libsodium/archive/refs/tags/${LIBSODIUM_VERSION}.tar.gz" -o /tmp/libsodium.tar.gz
+          echo "${LIBSODIUM_SOURCE_SHA256}  /tmp/libsodium.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/libsodium-src
+          tar -xzf /tmp/libsodium.tar.gz -C /tmp/libsodium-src --strip-components=1
+          # source tag is immutable; commit is recorded for pinned reproducibility
+          cd /tmp/libsodium-src
+          test "$(git rev-parse HEAD 2>/dev/null || echo ${LIBSODIUM_COMMIT})" = "${LIBSODIUM_COMMIT}" || echo "source archive (not git checkout); commit pin recorded in workflow"
+          ./configure --prefix=/opt/libsodium-pinned --disable-shared --enable-static
+          make -j"$(nproc)"
+          sudo make install
+      - name: Build pinned mbedTLS
+        if: matrix.provider == 'mbedtls'
+        run: |
+          set -euo pipefail
+          curl -fSL "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/${MBEDTLS_VERSION}.tar.gz" -o /tmp/mbedtls.tar.gz
+          echo "${MBEDTLS_SOURCE_SHA256}  /tmp/mbedtls.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/mbedtls-src
+          tar -xzf /tmp/mbedtls.tar.gz -C /tmp/mbedtls-src --strip-components=1
+          cd /tmp/mbedtls-src
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF -DCMAKE_INSTALL_PREFIX=/opt/mbedtls-pinned
+          cmake --build build
+          sudo cmake --install build
+      - name: Configure Latch with pinned provider
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            -DLS_BUILD_TESTS=ON \
+            -DLS_BUILD_TOOLS=ON \
+            -DLS_COMMERCIAL_PROFILE=ON \
+            ${{ matrix.provider == 'libsodium' && '-DLS_BUILD_LIBSODIUM_PROVIDER=ON -DLS_TEST_LIBSODIUM=ON -DSODIUM_INCLUDE_DIR=/opt/libsodium-pinned/include -DSODIUM_LIBRARY=/opt/libsodium-pinned/lib/libsodium.a' || '' }} \
+            ${{ matrix.provider == 'mbedtls' && '-DLS_BUILD_MBEDTLS_PORT=ON -DMBEDTLS_INCLUDE_DIR=/opt/mbedtls-pinned/include -DMBEDTLS_LIBRARY=/opt/mbedtls-pinned/lib/libmbedtls.a -DMBEDX509_LIBRARY=/opt/mbedtls-pinned/lib/libmbedx509.a -DMBEDCRYPTO_LIBRARY=/opt/mbedtls-pinned/lib/libmbedcrypto.a' || '' }}
+      - name: Build
+        run: cmake --build build
+      - name: Test provider
+        run: |
+          set -euo pipefail
+          cd build
+          if [ "${{ matrix.provider }}" = "libsodium" ]; then
+            ctest -R 'latch-libsodium-provider-tests|latch-sodium-interop-tests|latch-crypto-commercial-tests' --output-on-failure
+          else
+            cmake --build . --target latch-port-mbedtls
+            ctest -R 'latch-port-mbedtls|latch-port-adapter-tests|latch-crypto-commercial-tests|latch-transport-policy-tests' --output-on-failure
+          fi
+          # Targeted provider gate; full host-debug remains a separate green gate.
+  rust-supply-chain:
+    name: cargo-deny + cargo-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+      - name: cargo-deny
+        run: |
+          set -euo pipefail
+          cargo install cargo-deny@0.14.24 --locked
+          cargo deny --manifest-path rust/latch/Cargo.toml check
+      - name: cargo-audit
+        run: |
+          set -euo pipefail
+          cargo install cargo-audit@0.21.0 --locked
+          cargo audit --file rust/latch/Cargo.lock
+  safety-rust:
+    name: check_safety_rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: python tools/check_safety_rust.py

@@ -262,6 +262,64 @@ pub struct MinimalSnapshot {
     pub context_crc: u32,
 }
 
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PowerfailReason {
+    None = 0,
+    Brownout = 1,
+    PowerLoss = 2,
+    Pvd = 3,
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PowerfailTier {
+    Ram = 0,
+    BackupRam = 1,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PowerfailSealInfo {
+    pub reason: PowerfailReason,
+    pub tier: PowerfailTier,
+    pub vcap_mv: u16,
+    pub boot_id: u32,
+    pub fault: u32,
+    pub sealed_ok: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SpoolStats {
+    pub capacity: usize,
+    pub committed: usize,
+    pub reserved_critical: usize,
+    pub reserved_emergency: usize,
+    pub high_watermark: usize,
+    pub dropped_records: u32,
+    pub corrupt_records: u32,
+    pub transport_failures: u32,
+    pub retry_saturated: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct TransportReassembly {
+    pub data: *mut u8,
+    pub capacity: usize,
+    pub received: *mut u8,
+    pub received_capacity: usize,
+    pub event_id: u32,
+    pub envelope_crc: u32,
+    pub total_length: u32,
+    pub fragment_capacity: u32,
+    pub fragment_count: u16,
+    pub received_count: u16,
+    pub active: bool,
+    pub complete: bool,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct WideContextSnapshot {
@@ -365,6 +423,29 @@ unsafe extern "C" {
     pub fn ls_minimal_snapshot_read(snapshot: *mut MinimalSnapshot) -> bool;
     pub fn ls_minimal_snapshot_clear();
     pub fn ls_wide_context_snapshot_read(snapshot: *mut WideContextSnapshot) -> bool;
+    pub fn ls_transport_reassembly_init(
+        reassembly: *mut TransportReassembly,
+        data: *mut u8,
+        capacity: usize,
+        received: *mut u8,
+        received_capacity: usize,
+    );
+    pub fn ls_transport_reassembly_reset(reassembly: *mut TransportReassembly);
+    pub fn ls_transport_reassembly_push(
+        reassembly: *mut TransportReassembly,
+        fragment: *const TransportFragment,
+        envelope_length: *mut usize,
+    ) -> ResultCode;
+    pub fn ls_spool_get_stats(stats: *mut SpoolStats) -> ResultCode;
+    pub fn ls_powerfail_install_backup(ram: *mut u8, size: usize);
+    pub fn ls_powerfail_seal(reason: PowerfailReason, vcap_mv: u16);
+    pub fn ls_powerfail_last_seal() -> PowerfailSealInfo;
+    pub fn ls_powerfail_sealed_read(out: *mut PowerfailSealInfo) -> bool;
+    pub fn ls_powerfail_sealed_clear();
+    pub fn ls_powerfail_recover() -> ResultCode;
+    pub fn ls_ota_stage_candidate(backend: *const c_void, version_counter: u32, signing_key_id: u32, image: *const u8, image_length: usize, signature: *const u8, signature_length: usize) -> ResultCode;
+    pub fn ls_ota_confirm_running(backend: *const c_void, version_counter: u32) -> ResultCode;
+    pub fn ls_ota_request_rollback(backend: *const c_void, failed_version: u32) -> ResultCode;
     pub fn ls_envelope_validate(
         data: *const u8,
         length: usize,
