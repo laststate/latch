@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "laststate/security.h"
+#include "vectors/crypto-kat.h"
 #define CHECK(x)                                                                                   \
     do {                                                                                           \
         if (!(x)) {                                                                                \
@@ -25,6 +26,12 @@ static int hex(const uint8_t *data, const char *expected, size_t length) {
     return 1;
 }
 int main(void) {
+    /* Generated provenance-backed KAT pack is present and reproducible. */
+    CHECK(LS_CRYPTO_KAT_COUNT == 13);
+    uint8_t hmac_out[32];
+    ls_hmac_sha256(LS_KAT_HMAC_SHA256_INPUT, 20u, LS_KAT_HMAC_SHA256_INPUT + 20u,
+                   LS_KAT_HMAC_SHA256_INPUT_LEN - 20u, hmac_out);
+    CHECK(memcmp(hmac_out, LS_KAT_HMAC_SHA256_EXPECTED, sizeof hmac_out) == 0);
     uint8_t poly_key[32] = {0x85, 0xd6, 0xbe, 0x78, 0x57, 0x55, 0x6d, 0x33, 0x7f, 0x44, 0x52,
                             0xfe, 0x42, 0xd5, 0x06, 0xa8, 0x01, 0x03, 0x80, 0x8a, 0xfb, 0x0d,
                             0xb2, 0xfd, 0x4a, 0xbf, 0xf6, 0xaf, 0x41, 0x49, 0xf5, 0x1b},

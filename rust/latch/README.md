@@ -12,9 +12,17 @@ unauthenticated bytes from `payload()` and `tlvs()`. Authenticate those bytes
 through the Latch C runtime (`ls_envelope_verify_auth()` or
 `ls_envelope_decrypt_payload()`) before treating TLV contents as evidence.
 
-The `extern "C"` capture calls link to the Latch C runtime, which must be
-included in the final firmware separately (for example through CMake,
-PlatformIO, or a Zephyr module).
+The `extern "C"` calls link to the Latch C runtime, which must be included in
+the final firmware separately (for example through CMake, PlatformIO, or a
+Zephyr module). The crate does not add `#[link]` or a Cargo build script by
+default; final firmware owns linking. `Envelope::verify_auth()` /
+`Envelope::decrypt_payload()` call the C authenticated path; `parse()` alone is
+not authentication. Production crypto requires an audited provider
+(`ls_security_set_crypto_provider` + `ls_security_set_entropy_provider`, e.g.
+libsodium); `builtin-unqualified` is development-only. The optional
+`link-c` feature is test-only for host link tests.
+
+Versioning is `1.0.0-rc.2`, matching `Cargo.toml`.
 
 ```rust
 use laststate_latch::Envelope;

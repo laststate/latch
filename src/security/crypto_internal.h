@@ -21,4 +21,7 @@ typedef struct {
 void ls_poly1305_init(ls_poly1305_context_t *context, const uint8_t key[32]);
 void ls_poly1305_update(ls_poly1305_context_t *context, const uint8_t *message, size_t length);
 void ls_poly1305_finish(ls_poly1305_context_t *context, uint8_t tag[16]);
+/* Internal HMAC scratch is caller-provided; scratch[128] is zeroized on return. */
+void ls_hmac_sha256_with_scratch(const uint8_t *key, size_t key_length, const uint8_t *data,
+                                 size_t length, uint8_t output[32], uint8_t scratch[128]);
 #endif

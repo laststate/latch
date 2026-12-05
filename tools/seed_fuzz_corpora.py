@@ -32,6 +32,8 @@ def main() -> None:
     vectors = arguments.vectors.resolve()
     vector_count = 0
     for vector in sorted(vectors.rglob("*.hex")):
+        if vector.name == "crypto-kat.hex":
+            continue  # crypto KAT pack is name/input/expected text, not a bare LEP seed
         relative = vector.relative_to(vectors).with_suffix("")
         seed_name = "__".join(relative.parts)
         try:

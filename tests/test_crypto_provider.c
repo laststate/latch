@@ -27,6 +27,9 @@ typedef struct {
     ls_result_t hkdf_result;
     ls_result_t encrypt_result;
     ls_result_t decrypt_result;
+    unsigned verify_only_fail;
+    unsigned accept_tampered_aad;
+    unsigned accept_tampered_ciphertext;
 } provider_state_t;
 
 static uint8_t storage_bytes[50000];
@@ -72,6 +75,12 @@ static ls_result_t provider_decrypt(void *context, const uint8_t key[32], const 
                                     const uint8_t tag[16]) {
     provider_state_t *state = context;
     state->decrypt_calls++;
+    if (state->verify_only_fail && plaintext == NULL && state->decrypt_calls == 2u)
+        return LS_EIO;
+    if (state->accept_tampered_aad && plaintext == NULL && state->decrypt_calls == 3u)
+        return LS_OK;
+    if (state->accept_tampered_ciphertext && plaintext == NULL && state->decrypt_calls == 4u)
+        return LS_OK;
     if (state->decrypt_result != LS_OK) {
         return state->decrypt_result;
     }
@@ -146,6 +155,22 @@ int main(void) {
     ls_crypto_provider_t incomplete = provider;
     incomplete.hkdf_sha256 = NULL;
     CHECK(ls_security_set_crypto_provider(&incomplete) == LS_EINVAL);
+
+    provider_state_t kat_state = {0};
+    ls_crypto_provider_t kat_provider = provider;
+    kat_provider.context = &kat_state;
+    kat_state.verify_only_fail = 1u;
+    CHECK(ls_security_set_crypto_provider(&kat_provider) == LS_EAUTH);
+    kat_state.verify_only_fail = 0u;
+    kat_state.decrypt_calls = 0u;
+    kat_state.accept_tampered_aad = 1u;
+    CHECK(ls_security_set_crypto_provider(&kat_provider) == LS_EAUTH);
+    kat_state.accept_tampered_aad = 0u;
+    kat_state.decrypt_calls = 0u;
+    kat_state.accept_tampered_ciphertext = 1u;
+    CHECK(ls_security_set_crypto_provider(&kat_provider) == LS_EAUTH);
+    kat_state.accept_tampered_ciphertext = 0u;
+
     CHECK(ls_security_set_crypto_provider(&provider) == LS_OK);
     CHECK(strcmp(ls_security_crypto_provider_name(), "test-provider") == 0);
     CHECK(ls_security_crypto_provider_assurance() == LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED);

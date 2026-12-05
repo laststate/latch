@@ -23,7 +23,7 @@ audit (or a customer security review) can verify the crypto actually shipped.
 | 1 | Provider name + exact version | `libsodium 1.0.19-stable`, git sha / tarball sha256 |
 | 2 | Binary/source hashes + build options | `sha256sum lib/libsodium.a`, `-DLS_BUILD_LIBSODIUM_PROVIDER=ON` flags |
 | 3 | Upstream audit reference | report title, auditor, date, URL (e.g. libsodium audit per `crypto-assurance.md` links) |
-| 4 | KAT result log | `ctest -R crypto_kat` output showing HKDF + XChaCha decrypt success **and** altered-tag rejection |
+| 4 | KAT result log | `ctest --preset host-commercial -R 'crypto|kat|assurance'` output showing HKDF + XChaCha decrypt success **and** altered-tag rejection |
 | 5 | Provider install log | `LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER=1` install success / `LS_EAUTH` on missing provider |
 | 6 | Provisioning procedure | how device keys are generated, injected, stored (secure element part # if any) |
 | 7 | Integration review note | reviewer, date, scope (envelope path, replay-window, key-id handling) |
@@ -32,9 +32,9 @@ audit (or a customer security review) can verify the crypto actually shipped.
 ## KAT procedure (copy into release notes)
 
 ```sh
-cmake -S . -B build -DLS_COMMERCIAL_PROFILE=ON -DLS_BUILD_LIBSODIUM_PROVIDER=ON ...
-cmake --build build
-ctest --preset host-debug -R 'crypto|kat|assurance' --output-on-failure
+cmake --preset host-commercial -DLS_BUILD_LIBSODIUM_PROVIDER=ON
+cmake --build --preset host-commercial
+ctest --preset host-commercial -R 'crypto|kat|assurance' --output-on-failure
 # Expected: HKDF-SHA256 known-answer PASS, XChaCha20-Poly1305 decrypt PASS,
 # altered-tag rejection PASS, unqualified-builtin rejection PASS.
 ```

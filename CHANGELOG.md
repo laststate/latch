@@ -5,6 +5,8 @@ All notable changes to Latch — embedded failure-capture runtime.
 ## [Unreleased]
 
 ### Added
+- **Provider-first cryptography** - additive `ls_crypto_entropy_provider_t` + `ls_security_set_entropy_provider`/`ls_security_clear_entropy_provider`/`ls_security_entropy_provider_ready`; commercial profile requires an audited entropy source for `ls_security_random()`; `ls_libsodium_set_crypto_provider()` + `ls_libsodium_set_entropy_provider()`; expanded provider KAT (verify-only, tampered AAD/CT, empty/multi-block); `tools/generate_crypto_kat.py` + `tests/vectors/crypto-kat.*`; `host-commercial` preset. Built-in remains `builtin-unqualified`.
+- **Rust `no_std` facade** - `ffi/runtime/security/capture/lep/provisioning/storage/transport` modules; `Runtime::init`, `Security`, `Key`, `Provisioning`, `RegistrationGuard`, authenticated `Envelope::verify_auth`/`decrypt_payload`, test-only `link-c`. No `#[link]`/build script by default; version `1.0.0-rc.2`.
 - **Power-fail seal (Last-Microjoule commit)** - NMI-safe `ls_powerfail_seal()` freezes a fixed retained record plus VBAT backup-RAM mirror; `ls_boot()` promotes it as an `EMERGENCY` reset event with additive LEP TLV 23 (`POWERFAIL_SEAL`); torn writes ignored, clear-after-append preserved. Host-tested; HIL brownout rig not yet run (`not hardware-tested`).
 - **Red-team simulation suite** - `python tools/redteam/run_all.py --json` runs whole-project checks and deterministic host-model attack scenarios, writes `report.json`/`report.md`, and runs in Ubuntu + Windows MSVC CI with artifacts on failure; hardware-like results remain `not hardware-tested`.
 
@@ -13,6 +15,10 @@ All notable changes to Latch — embedded failure-capture runtime.
 - Clarified the crypto provider contract: `plaintext == NULL` is a supported verify-only mode, and a provider that cannot implement it must return `LS_ENOTSUP`. Clarified in the Rust crate docs that `Envelope::parse()` checks structure and CRCs only, never HMAC or AEAD tags.
 
 ### Fixed
+- HMAC-SHA256 inner/outer pads are now zeroized; internal `ls_hmac_sha256_with_scratch` zeroizes scratch; libsodium HMAC state wiped.
+- Nonce-history check/record in `ls_envelope_encode` is protected by `ls_enter_critical()`/`ls_leave_critical()` with re-check.
+- Commercial profile forbids `reject_plaintext=false`; replay-checked `ls_envelope_visit_secure_replay()` required for authenticated untrusted input in production.
+- Production TLS requires peer verification (`LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER`); no `TLS_PEER_VERIFY_NONE`.
 - AEAD envelope encoding now keeps an 8-entry nonce history instead of comparing only against the last nonce, so a period-2 RNG (A,B,A,B) is rejected with `LS_EAUTH`. The redteam case `rng-period-2` reproduces the failure before the fix; key rotation still clears the history.
 - `ls_envelope_visit()` now carries an explicit `RECEIVE PATH` warning in `envelope.h` that it bypasses `reject_plaintext`; collectors must use `ls_envelope_visit_secure()`.
 - Added the missing `src/laststate/billing.h` shim so `laststate/billing.h` resolves in the Arduino (`-I lib/latch/src`) and ESP-IDF component layouts, matching every other public header.
