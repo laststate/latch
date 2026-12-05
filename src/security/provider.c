@@ -78,8 +78,9 @@ static ls_result_t provider_known_answer_test(const ls_crypto_provider_t *provid
         uint8_t tampered[14];
         ls_memcpy(tampered, ciphertext, sizeof tampered);
         tampered[0] ^= 1u;
-        r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad, sizeof aad - 1u,
-                                                 tampered, NULL, sizeof tampered, tag);
+        r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad,
+                                                 sizeof aad - 1u, tampered, NULL, sizeof tampered,
+                                                 tag);
         ls_secure_zero(tampered, sizeof tampered);
         if (r == LS_OK)
             return LS_EAUTH;
