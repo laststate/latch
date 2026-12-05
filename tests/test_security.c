@@ -67,6 +67,13 @@ static ls_result_t random_bytes(void *context, uint8_t *output, size_t length) {
     return LS_OK;
 }
 
+static ls_result_t failing_entropy(void *context, uint8_t *output, size_t length) {
+    (void)context;
+    if (output && length)
+        memset(output, 0xa5, length);
+    return LS_EIO;
+}
+
 static ls_result_t period2_bytes(void *context, uint8_t *output, size_t length) {
     unsigned int *tick = (unsigned int *)context;
     const uint8_t fill = ((*tick)++ & 1u) != 0u ? 0xB0u : 0xA0u;
@@ -155,6 +162,7 @@ int main(void) {
 
     uint32_t random_state = 1u;
     ls_security_set_random_provider(random_bytes, &random_state);
+    CHECK(ls_security_set_entropy_provider(NULL) == LS_EINVAL);
     CHECK(ls_security_set_key(chacha_key, sizeof(chacha_key)) == LS_OK);
 
     /* Nonce history regression: a period-2 RNG repeats nonce A on the third
@@ -179,6 +187,20 @@ int main(void) {
     CHECK(ls_envelope_encode(&period_event, period_envelope, sizeof period_envelope, 3u,
                              &period_length) == LS_EAUTH);
     ls_security_set_random_provider(random_bytes, &random_state);
+
+    ls_crypto_entropy_provider_t failing_entropy_provider = {
+        .name = "failing-test-entropy",
+        .version = "1",
+        .audit_reference = "test fixture only",
+        .assurance = LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED,
+        .random = failing_entropy,
+    };
+    uint8_t random_output[4] = {0xa5u, 0xa5u, 0xa5u, 0xa5u};
+    CHECK(ls_security_set_entropy_provider(&failing_entropy_provider) == LS_OK);
+    CHECK(ls_security_random(random_output, sizeof random_output) == LS_EIO);
+    CHECK(random_output[0] == 0u && random_output[1] == 0u && random_output[2] == 0u &&
+          random_output[3] == 0u);
+    ls_security_clear_entropy_provider();
 
     uint8_t envelope[LS_MAX_EVENT_SIZE];
     size_t envelope_length = 0u;
