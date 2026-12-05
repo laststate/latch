@@ -89,8 +89,8 @@ ls_result_t ls_envelope_decrypt_payload(const uint8_t *data, size_t length, uint
 ls_result_t ls_envelope_visit_secure(const uint8_t *data, size_t length, uint8_t *workspace,
                                      size_t workspace_size, ls_tlv_visitor_t visitor,
                                      void *context);
-/* Recommended collector receive path. As ls_envelope_visit_secure(), with replay-window acceptance checked after
- * authentication and before the visitor runs. NULL workspace is rejected with
+/* Recommended collector receive path. As ls_envelope_visit_secure(), with replay-window acceptance
+ * checked after authentication and before the visitor runs. NULL workspace is rejected with
  * LS_EINVAL for encrypted envelopes. */
 ls_result_t ls_envelope_visit_secure_replay(const uint8_t *data, size_t length,
                                             ls_envelope_replay_t *replay, uint8_t *workspace,
