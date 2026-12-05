@@ -409,8 +409,10 @@ int main(void) {
     uint8_t scratch[128], hmac_tag[32];
     memset(scratch, 0xA5, sizeof scratch);
     const uint8_t hmac_key[4] = {1u, 2u, 3u, 4u};
-    ls_hmac_sha256_with_scratch(hmac_key, sizeof hmac_key, (const uint8_t *)"x", 1u, hmac_tag, scratch);
-    for (size_t i = 0u; i < sizeof scratch; ++i) CHECK(scratch[i] == 0u);
+    ls_hmac_sha256_with_scratch(hmac_key, sizeof hmac_key, (const uint8_t *)"x", 1u, hmac_tag,
+                                scratch);
+    for (size_t i = 0u; i < sizeof scratch; ++i)
+        CHECK(scratch[i] == 0u);
     ls_security_clear_key();
     CHECK(!ls_security_enabled());
     return 0;
