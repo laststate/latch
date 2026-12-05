@@ -30,7 +30,7 @@ pub struct Runtime<'a> {
 
 impl<'a> Runtime<'a> {
     pub fn init(config: &Config<'a>) -> Result<Self, ResultCode> {
-        let result = unsafe { ffi::ls_init(config.raw) };
+        let result = unsafe { ffi::ls_init(config.raw.cast::<ffi::Config>()) };
         if result == ResultCode::Ok {
             Ok(Self {
                 _identity: PhantomData,

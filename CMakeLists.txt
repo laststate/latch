@@ -292,7 +292,7 @@ endif()
 if(LS_BUILD_TESTS)
   enable_testing()
   find_package(Python3 COMPONENTS Interpreter REQUIRED)
-  foreach(python_test footprint release-metadata release-qualification embedded-packaging fleet-tools safety-c)
+  foreach(python_test footprint release-metadata release-qualification embedded-packaging fleet-tools safety-c safety-rust)
     string(REPLACE "-" "_" python_source ${python_test})
     add_test(NAME latch-${python_test}-tests
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${python_source}.py)

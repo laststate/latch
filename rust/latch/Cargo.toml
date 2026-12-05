@@ -18,6 +18,8 @@ crate-type = ["rlib"]
 [features]
 default = []
 link-c = []
+# Test-only: link `latch-crypto-libsodium` + `sodium` in addition to `latch`.
+link-c-libsodium = ["link-c"]
 # Optional RustCrypto provider. NOT formally audited; rejected by commercial profile.
 reviewed-crypto-provider = ["dep:chacha20poly1305", "dep:hkdf", "dep:sha2", "dep:aead", "alloc"]
 acknowledge-reviewed-not-audited = []

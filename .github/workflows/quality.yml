@@ -42,6 +42,7 @@ jobs:
       - run: cppcheck --error-exitcode=1 --enable=warning,performance,portability --inline-suppr -I include src arch ports
       - run: python tools/run_clang_tidy.py --build build --warnings-as-errors='clang-analyzer-*'
       - run: python tools/check_safety_c.py
+      - run: python tools/check_safety_rust.py
   warnings-as-errors:
     runs-on: ubuntu-latest
     strategy:

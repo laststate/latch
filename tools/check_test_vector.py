@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 import struct
 import sys
@@ -73,6 +74,30 @@ def validate_plain(data: bytes) -> None:
         validate_tlvs(data[HEADER + meta : crc_off])
 
 
+def check_crypto_kat() -> None:
+    kat_path = vectors / "crypto-kat.json"
+    if not kat_path.exists():
+        raise ValueError("missing crypto-kat.json")
+    doc = json.loads(kat_path.read_text(encoding="utf-8"))
+    cases = doc.get("cases", [])
+    if not cases:
+        raise ValueError("crypto-kat.json has no cases")
+    if "provenance" not in doc or "version" not in doc:
+        raise ValueError("crypto-kat.json missing provenance/version")
+    for case in cases:
+        for key in ("name", "op", "source", "input_hex", "expected_hex", "generator"):
+            if key not in case:
+                raise ValueError(f"crypto KAT case missing {key}")
+        bytes.fromhex(case["input_hex"])
+        exp = case["expected_hex"]
+        if exp not in ("LS_OK", "LS_EAUTH") and exp != "":
+            bytes.fromhex(exp)
+    # provider KAT bytes preserved from src/security/provider.c must be reproducible
+    names = {c["name"] for c in cases}
+    for required in ("provider_hkdf", "xchacha20poly1305_provider", "verify_only", "tampered_tag", "tampered_aad", "tampered_ciphertext"):
+        if required not in names:
+            raise ValueError(f"crypto KAT missing {required}")
+
 def main() -> int:
     good = load_hex(vectors / "lep-v1-basic.hex")
     validate_plain(good)
@@ -80,6 +105,8 @@ def main() -> int:
     if field_type != 1 or field_length != 2 or good[28:30] != bytes([0xAA, 0xBB]):
         print("FAIL basic payload layout", file=sys.stderr)
         return 1
+
+    check_crypto_kat()
 
     invalid_dir = vectors / "invalid"
     if invalid_dir.is_dir():

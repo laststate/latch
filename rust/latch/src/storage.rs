@@ -16,6 +16,6 @@ pub trait StorageBackend {
 /// # Safety
 /// `backend` must point to a valid C `ls_storage_backend_t` that outlives Latch
 /// and is not moved; no C registration guard exists for storage.
-pub unsafe fn register_storage_raw(backend: *mut core::ffi::c_void) {
+pub unsafe fn register_storage_raw(backend: *mut ffi::StorageBackend) {
     unsafe { ffi::ls_storage_register(backend) }
 }

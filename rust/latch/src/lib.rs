@@ -12,6 +12,7 @@ pub mod provisioning;
 ))]
 pub mod reviewed_crypto;
 pub mod runtime;
+pub mod secure_element;
 pub mod security;
 pub mod storage;
 pub mod transport;

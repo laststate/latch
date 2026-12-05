@@ -14,10 +14,6 @@ impl Key {
     pub fn new(bytes: [u8; KEY_SIZE]) -> Self {
         Self { bytes }
     }
-
-    pub fn with_key_id(self, _key_id: u32) -> Self {
-        self
-    }
 }
 
 impl Drop for Key {
@@ -114,7 +110,7 @@ pub struct EntropyProvider {
 pub struct Security;
 
 impl Security {
-    pub fn set_key(key: &Key, _key_id: u32) -> ResultCode {
+    pub fn set_key(key: &Key) -> ResultCode {
         // Key bytes stay opaque to callers; C copies them. Not exposed.
         // SAFETY: key is valid for `KEY_SIZE`.
         unsafe { ffi::ls_security_set_key(key.bytes.as_ptr(), key.bytes.len()) }
