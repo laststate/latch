@@ -104,8 +104,8 @@ ls_result_t ls_libsodium_set_entropy_provider(void) {
     ls_crypto_entropy_provider_t provider = {
         .name = "libsodium",
         .version = sodium_version_string(),
-        .audit_reference =
-            "https://libsodium.gitbook.io/doc/roadmap (third-party security audit: DONE); Latch integration not audited",
+        .audit_reference = "https://libsodium.gitbook.io/doc/roadmap (third-party security audit: "
+                           "DONE); Latch integration not audited",
         .assurance = LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED,
         .context = NULL,
         .random = sodium_entropy,
