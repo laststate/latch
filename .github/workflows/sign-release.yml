@@ -1,0 +1,40 @@
+name: Signed release (scaffolding)
+
+# Prepares keyless Sigstore/cosign signing for release artifacts.
+# Repo-side scaffolding only: NOTHING is published here; no release is created;
+# no OIDC token is requested beyond id-token:write for keyless signing.
+# Existing release.yml additionally verifies a cryptographically signed
+# annotated git tag for stable releases and emits actions/attest provenance;
+# this workflow is an optional complement, not a replacement. Pinned to a
+# full-length commit SHA. See docs/security/slsa-and-signed-releases.md.
+# Signed-Releases cannot reach 10 until a maintainer publishes a signed
+# release; this scaffolding does not claim otherwise.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Keyless sign artifacts (scaffolding; populate dist/ first)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # Populate dist/ with release artifacts before enabling. Keyless
+          # signing uses ambient OIDC; no long-lived key is stored.
+          find dist -maxdepth 1 -type f ! -name '*.sigstore.json' ! -name '*.sig' -print0 |
+            while IFS= read -r -d '' f; do
+              cosign sign-blob --yes --bundle "${f}.sigstore.json" "${f}"
+            done

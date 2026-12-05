@@ -1,0 +1,31 @@
+name: SLSA provenance (scaffolding)
+
+# Prepares SLSA v1.0 build provenance for release artifacts using
+# slsa-framework/slsa-github-generator (slsa3). Repo-side scaffolding only:
+# nothing is published, and no release is created from this workflow here.
+# The action is pinned to a full-length commit SHA; see
+# docs/security/slsa-and-signed-releases.md for wiring + signed-release notes.
+# NOTE: slsa-github-generator documents pinning to its published vX.Y.Z tag;
+# we pin to the resolved commit SHA for immutability and recommend re-checking
+# the tag-to-SHA mapping when upgrading. Nothing is relaxed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      base64-subjects:
+        description: Base64-encoded newline-separated list of artifact digests (sha256=...)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  provenance:
+    permissions:
+      actions: read
+      id-token: write
+      contents: read
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@f7dd8c54c2067bafc12ca7a55595d5ee9b75204a # v2.1.0
+    with:
+      base64-subjects: ${{ inputs.base64-subjects }}

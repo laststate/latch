@@ -1,0 +1,11 @@
+title = "Latch gitleaks configuration"
+
+# Only non-functional test vectors are excluded. Every other path is scanned,
+# including the full git history. See docs/security/slsa-and-signed-releases.md
+# and BEST-PRACTICES-EVIDENCE.md for the verification record.
+[allowlist]
+description = "Non-functional test fixtures, not credentials limiting access"
+paths = [
+  '''tests/test_crypto_vectors\.c''',
+  '''tools/redteam/test_redteam_tools\.py''',
+]
