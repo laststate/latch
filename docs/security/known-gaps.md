@@ -7,7 +7,7 @@ Cheap closed now: pinned-provider CI (`security-providers.yml`, libsodium + mbed
 - `builtin-unqualified` is dev/constrained; commercial rejects. RustCrypto is `EXTERNAL_REVIEWED`, not audited; commercial rejects.
 - `CRC32` is not authentication. LEP v1 unchanged.
 - `host-commercial` filtered `latch-crypto-commercial-tests`; full non-commercial suite runs under `host-debug`; `LS_COMMERCIAL_PROFILE` full matrix not complete.
-- `cargo test --all-features` locally requires `LATCH_C_LIB_DIR` + libsodium when `link-c-libsodium`; CI does not use that feature.
+- `cargo test --all-features` locally requires `LATCH_C_LIB_DIR`; `link-c-libsodium` additionally requires `SODIUM_LIB_DIR` + `latch-crypto-libsodium` + libsodium to actually link the audited provider; CI `security-providers.yml` provides pinned libsodium.
 - libsodium source hash pinned; local host did not compile libsodium; CI is the gate.
 
 ## Deferred (not blockers; funded/structural)

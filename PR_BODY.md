@@ -13,7 +13,7 @@
 - `cmake --preset host-debug` + `cmake --build --preset host-debug` + `ctest --preset host-debug`: **78/78**.
 - `cmake --preset host-commercial` + `latch-crypto-commercial-tests`: PASS.
 - `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`, `cargo test --all-features`, `cargo test --test link_c --features link-c`, `cargo check thumbv7em-none-eabihf`, `cargo check riscv32imac-unknown-none-elf`, `cargo package`.
-- `cargo test --all-features` locally needs `LATCH_C_LIB_DIR`; `link-c-libsodium` needs libsodium; CI `security-providers.yml` provides pinned libsodium.
+- `cargo test --all-features` locally needs `LATCH_C_LIB_DIR`; `link-c-libsodium` emits `latch-crypto-libsodium` + `sodium` only when `SODIUM_LIB_DIR` is set with pinned libsodium; CI `security-providers.yml` provides pinned libsodium.
 - `python tools/check_safety_c.py`, `check_safety_rust.py`, `check_test_vector.py`, `check_docs.py`, `check_release_metadata.py`, `check_public_api.py`, `test_minify_sources.py`, `check_public_api` **295**.
 - `go test -race ./...`.
 - `git diff --check`.
