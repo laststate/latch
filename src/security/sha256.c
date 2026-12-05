@@ -269,7 +269,8 @@ ls_result_t ls_security_random(uint8_t *output, size_t length) {
         return LS_ENOTSUP;
 #if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
     if (ls_runtime.has_entropy_provider && ls_security_entropy_provider_ready()) {
-        ls_result_t r = ls_runtime.entropy_provider.random(ls_runtime.entropy_provider.context, output, length);
+        ls_result_t r =
+            ls_runtime.entropy_provider.random(ls_runtime.entropy_provider.context, output, length);
         if (r != LS_OK && output)
             ls_secure_zero(output, length);
         return r;
@@ -279,7 +280,8 @@ ls_result_t ls_security_random(uint8_t *output, size_t length) {
     return LS_EAUTH;
 #else
     if (ls_runtime.has_entropy_provider && ls_runtime.entropy_provider.random) {
-        ls_result_t r = ls_runtime.entropy_provider.random(ls_runtime.entropy_provider.context, output, length);
+        ls_result_t r =
+            ls_runtime.entropy_provider.random(ls_runtime.entropy_provider.context, output, length);
         if (r != LS_OK && output)
             ls_secure_zero(output, length);
         return r;
