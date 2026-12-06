@@ -16,16 +16,18 @@
 #include "event.h"
 #define LS_LEP_HEADER_SIZE 24u
 #define LS_LEP_VERSION_1 1u
-#define LS_LEP_MIN_SUPPORTED_VERSION LS_LEP_VERSION_1
-#define LS_LEP_CURRENT_VERSION LS_LEP_VERSION_1
-#define LS_LEP_MAX_SUPPORTED_VERSION LS_LEP_CURRENT_VERSION
+#define LS_LEP_VERSION_2 2u
+#define LS_LEP_MIN_SUPPORTED_VERSION 1u
+#define LS_LEP_CURRENT_VERSION 2u
+#define LS_LEP_MAX_SUPPORTED_VERSION 2u
 
 #define LS_ENVELOPE_AUTHENTICATED 1u
 #define LS_ENVELOPE_ENCRYPTED 2u
 #define LS_ENVELOPE_AEAD 4u
 #define LS_ENVELOPE_TRUNCATED 8u
-#define LS_ENVELOPE_KNOWN_FLAGS                                                                    \
-    (LS_ENVELOPE_AUTHENTICATED | LS_ENVELOPE_ENCRYPTED | LS_ENVELOPE_AEAD | LS_ENVELOPE_TRUNCATED)
+#define LS_ENVELOPE_COMPRESSED 16u
+/* Known flag bits: AUTHENTICATED | ENCRYPTED | AEAD | TRUNCATED | COMPRESSED. */
+#define LS_ENVELOPE_KNOWN_FLAGS 0x1F
 #define LS_ENVELOPE_SECURITY_METADATA_SIZE 28u
 #define LS_ENVELOPE_REPLAY_WINDOW_SIZE 64u
 typedef enum {
@@ -68,6 +70,11 @@ typedef struct {
 } ls_envelope_replay_t;
 typedef ls_result_t (*ls_tlv_visitor_t)(void *context, uint16_t type, const uint8_t *value,
                                         uint16_t length);
+/* Version-bound HKDF info label (ASCII, no NUL) for envelope key derivation:
+ * "laststate/latch/envelope/v1" for LS_LEP_VERSION_1, "laststate/latch/envelope/v2"
+ * for LS_LEP_VERSION_2, NULL for any other version. v1 and v2 never share
+ * derived keys; no cross-version translation is performed. */
+const char *envelope_hkdf_label(uint8_t version);
 ls_result_t ls_envelope_validate(const uint8_t *data, size_t length, ls_envelope_info_t *info);
 bool ls_envelope_is_truncated(const ls_envelope_info_t *info);
 void ls_envelope_replay_reset(ls_envelope_replay_t *replay);

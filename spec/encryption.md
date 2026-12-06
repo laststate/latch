@@ -24,7 +24,7 @@ Rules: ENCRYPTED implies AEAD; AEAD requires AUTHENTICATED. TRUNCATED (3) and CO
 | IKM | 32-byte device key |
 | KDF | HKDF-SHA256 |
 | salt | `key_id \|\| sequence \|\| event_id` (12 bytes LE) |
-| info | `laststate/latch/envelope/v1` (ASCII, no NUL) |
+| info | version-bound: `laststate/latch/envelope/v1` for v1, `laststate/latch/envelope/v2` for v2 (ASCII, no NUL); selected from the envelope `version` byte |
 | Output | 32-byte derived key |
 
 Wire layout: header(24) \|\| metadata(28) \|\| ciphertext \|\| CRC32(metadata \|\| ciphertext) \|\| Poly1305 tag(16).

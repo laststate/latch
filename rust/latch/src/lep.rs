@@ -5,13 +5,20 @@ use core::ffi::c_void;
 
 pub const LEP_HEADER_SIZE: usize = 24;
 pub const LEP_VERSION_1: u8 = 1;
-pub const LEP_CURRENT_VERSION: u8 = LEP_VERSION_1;
+pub const LEP_VERSION_2: u8 = 2;
+pub const LEP_CURRENT_VERSION: u8 = LEP_VERSION_2;
+pub const LEP_MIN_SUPPORTED_VERSION: u8 = LEP_VERSION_1;
+pub const LEP_MAX_SUPPORTED_VERSION: u8 = LEP_VERSION_2;
 pub const ENVELOPE_AUTHENTICATED: u8 = 1;
 pub const ENVELOPE_ENCRYPTED: u8 = 2;
 pub const ENVELOPE_AEAD: u8 = 4;
 pub const ENVELOPE_TRUNCATED: u8 = 8;
-pub const ENVELOPE_KNOWN_FLAGS: u8 =
-    ENVELOPE_AUTHENTICATED | ENVELOPE_ENCRYPTED | ENVELOPE_AEAD | ENVELOPE_TRUNCATED;
+pub const ENVELOPE_COMPRESSED: u8 = 16;
+pub const ENVELOPE_KNOWN_FLAGS: u8 = ENVELOPE_AUTHENTICATED
+    | ENVELOPE_ENCRYPTED
+    | ENVELOPE_AEAD
+    | ENVELOPE_TRUNCATED
+    | ENVELOPE_COMPRESSED;
 pub const ENVELOPE_SECURITY_METADATA_SIZE: usize = 28;
 pub const AEAD_TAG_SIZE: usize = 16;
 pub const HMAC_SHA256_SIZE: usize = 32;
@@ -50,7 +57,7 @@ impl<'a> Envelope<'a> {
         if read_u32(data) != 0x5054_534c {
             return Err(DecodeError::Magic);
         }
-        if data[4] != LEP_CURRENT_VERSION {
+        if data[4] < LEP_MIN_SUPPORTED_VERSION || data[4] > LEP_MAX_SUPPORTED_VERSION {
             return Err(DecodeError::Version);
         }
         let flags = data[7];

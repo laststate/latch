@@ -19,6 +19,17 @@ static uint16_t read_u16(const uint8_t *data) {
     return (uint16_t)((uint16_t)data[0] | ((uint16_t)data[1] << 8));
 }
 
+const char *envelope_hkdf_label(uint8_t version) {
+    switch (version) {
+    case LS_LEP_VERSION_1:
+        return "laststate/latch/envelope/v1";
+    case LS_LEP_VERSION_2:
+        return "laststate/latch/envelope/v2";
+    default:
+        return NULL;
+    }
+}
+
 static uint32_t read_u32(const uint8_t *data) {
     return (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) |
            ((uint32_t)data[3] << 24);
@@ -1206,16 +1217,23 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
         uint32_t key_id = ls_runtime.security_policy.key_id;
         write_u32(nonce + 24u, key_id);
         uint8_t derived[32];
-        static const uint8_t label[] = "laststate/latch/envelope/v1";
+        /* Version-bound domain separation: select the HKDF info label from the
+         * wire version byte we just wrote into the header. v1 and v2 never
+         * share derived keys. */
+        const char *label = envelope_hkdf_label(header[4]);
         uint8_t salt[12] = {
             (uint8_t)key_id,           (uint8_t)(key_id >> 8),    (uint8_t)(key_id >> 16),
             (uint8_t)(key_id >> 24),   (uint8_t)sequence,         (uint8_t)(sequence >> 8),
             (uint8_t)(sequence >> 16), (uint8_t)(sequence >> 24), (uint8_t)event_id,
             (uint8_t)(event_id >> 8),  (uint8_t)(event_id >> 16), (uint8_t)(event_id >> 24),
         };
+        if (label == NULL) {
+            ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
+            return LS_ECORRUPT;
+        }
         result = ls_crypto_hkdf_sha256(salt, sizeof(salt), ls_runtime.security_key,
-                                       ls_runtime.security_key_length, label, sizeof(label) - 1u,
-                                       derived, sizeof(derived));
+                                       ls_runtime.security_key_length, (const uint8_t *)label,
+                                       ls_string_length(label), derived, sizeof(derived));
         if (result != LS_OK) {
             ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
             return result;
@@ -1459,7 +1477,9 @@ ls_result_t ls_envelope_decrypt_payload(const uint8_t *data, size_t length, uint
     }
 
     uint8_t derived[32];
-    static const uint8_t label[] = "laststate/latch/envelope/v1";
+    /* Select the HKDF info label from the envelope's own version byte. v1 and
+     * v2 derive distinct keys from the same IKM; no cross-version translation. */
+    const char *label = envelope_hkdf_label(info.version);
     uint32_t sequence = info.sequence;
     uint32_t event_id = info.event_id;
     uint8_t salt[12] = {
@@ -1468,9 +1488,13 @@ ls_result_t ls_envelope_decrypt_payload(const uint8_t *data, size_t length, uint
         (uint8_t)(sequence >> 16), (uint8_t)(sequence >> 24), (uint8_t)event_id,
         (uint8_t)(event_id >> 8),  (uint8_t)(event_id >> 16), (uint8_t)(event_id >> 24),
     };
+    if (label == NULL) {
+        /* Unreachable after ls_envelope_validate range check; fail closed. */
+        return LS_ECORRUPT;
+    }
     result = ls_crypto_hkdf_sha256(salt, sizeof(salt), ls_runtime.security_key,
-                                   ls_runtime.security_key_length, label, sizeof(label) - 1u,
-                                   derived, sizeof(derived));
+                                   ls_runtime.security_key_length, (const uint8_t *)label,
+                                   ls_string_length(label), derived, sizeof(derived));
     if (result == LS_OK) {
         const uint8_t *ciphertext = data + LS_LEP_HEADER_SIZE + LS_ENVELOPE_SECURITY_METADATA_SIZE;
         const uint8_t *tag = ciphertext + info.payload_length + 4u;
