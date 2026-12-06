@@ -73,7 +73,11 @@ jobs:
           cargo check --manifest-path rust/latch/Cargo.toml --target riscv32imac-unknown-none-elf
 
       - name: Contract drift guard against protocol registry
-        run: python tools/check_contract_drift.py
+        run: |
+          if [ ! -d ../protocol/registry ]; then
+            git clone --depth 1 https://github.com/laststate/protocol.git ../protocol
+          fi
+          python tools/check_contract_drift.py
       - name: Protocol vector certification
         run: |
           if [ -d ../protocol/tools ]; then python ../protocol/tools/verify_vendored.py; fi
