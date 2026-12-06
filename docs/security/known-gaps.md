@@ -24,3 +24,15 @@ Cheap closed now: pinned-provider CI (`security-providers.yml`, libsodium + mbed
 10. `ls_transport_register`/`ls_storage_register` void; `RegistrationGuard` unregister not blocking C; no C thread-safe reentrancy proof.
 11. Secure storage rotation/power-loss hardware proof; `ls_secure_storage_rotate_key` not HIL-tested.
 12. `ls_security_set_policy` commercial rejects `reject_plaintext=false`; legacy HMAC dev only; no key versioning on wire; `key_id` public authenticated metadata.
+
+## LEP v2 release residual (this RC)
+- **Not hardware-tested.** Host-tested only; no physical HIL (no brownout rig, no
+  RISC-V/Cortex-M silicon qualification, no ESP32 physical run for TLV23/24).
+  TLV23 POWERFAIL_SEAL host-tested only (see registry note).
+- **No independent audit.** No independent external security/crypto audit has
+  been produced; commercial use rejects `builtin-unqualified`. See
+  docs/audits/README.md. No audit is claimed.
+- **Ordered merge / signed tag pending.** LEP v2 codegen + live E2E + semantic
+  tests are implemented and verified locally; ordered merge + signed
+  v2.0.0-rc.1 + Not-0x approval are tracked separately. LS-P1-004 closed with
+  live E2E evidence pending ordered merge.
