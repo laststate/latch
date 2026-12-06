@@ -78,5 +78,5 @@ protection keeps the highest accepted sequence and a 64-message sliding window;
 duplicate or stale values outside that window are rejected.
 
 The C and Rust decoders share the golden vectors in `tests/test_envelope_errors.c`,
-`rust/latch/src/lib.rs` and `tests/vectors/`. Any wire-format change requires
+`rust/latch/src/lep.rs` and `tests/vectors/`. Any wire-format change requires
 new vectors and a protocol version change.
