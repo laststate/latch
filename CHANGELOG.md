@@ -2,6 +2,22 @@
 
 All notable changes to Latch — embedded failure-capture runtime.
 
+## [2.0.0-rc.1] - 2026-12-06
+
+### Added
+- **LEP v2 is the product wire.** The C runtime, the `laststate-latch` Rust crate, and the Python tooling encode LEP v2 envelopes; decoders accept v1 and v2.
+- **Version-bound HKDF labels** (`laststate/latch/envelope/v1` vs `.../v2`) so v1 and v2 never share derived keys.
+- `tests/vectors/lep-v2-basic.hex` shared v2 golden vector alongside the immutable v1 fixture.
+- **Contract drift guard** against the protocol registry, and latch certified as a protocol vector consumer.
+
+### Changed
+- `LS_LEP_CURRENT_VERSION` is `2`; `LS_LEP_MIN_SUPPORTED_VERSION` stays `1`. `LS_ENVELOPE_KNOWN_FLAGS` is `0x1F` (TRUNCATED bit 3, COMPRESSED bit 4).
+- Version metadata synchronized to `2.0.0-rc.1` across CMake, C API, PlatformIO, Arduino, ESP-IDF component and the Rust crate. The metadata gate now reports a CMake core that diverges from the release core instead of masking it.
+- v1 envelopes are **read-only**: retained for decoding fielded firmware, never emitted by 2.x producers.
+
+### Known limitations
+- Release candidate, not stable and not LTS. Hardware qualification, the power-fail seal (`not hardware-tested`), and independent cryptography review remain open (`docs/known-limitations.md`).
+
 ## [Unreleased]
 
 ### Added

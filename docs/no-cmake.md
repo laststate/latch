@@ -46,7 +46,7 @@ skip the host in-memory ones.
 
 ```sh
 # vectors (no build system needed beyond a C compiler + latch-dump):
-latch-dump --hex tests/vectors/lep-v1-basic.hex
+latch-dump --hex tests/vectors/lep-v2-basic.hex
 latch-dump --hex tests/vectors/lep-v2-basic.hex
 ```
 
