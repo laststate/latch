@@ -48,7 +48,7 @@ def validate_plain(data: bytes) -> None:
     if data[:4] != b"LSTP":
         raise ValueError("magic")
     version, flags = data[4], data[7]
-    if version != 1:
+    if version < 1 or version > 2:
         raise ValueError("version")
     if flags & ~KNOWN_FLAGS:
         raise ValueError("flags")
@@ -104,6 +104,15 @@ def main() -> int:
     field_type, field_length = struct.unpack_from("<HH", good, 24)
     if field_type != 1 or field_length != 2 or good[28:30] != bytes([0xAA, 0xBB]):
         print("FAIL basic payload layout", file=sys.stderr)
+        return 1
+
+    good_v2 = load_hex(vectors / "lep-v2-basic.hex")
+    validate_plain(good_v2)
+    if good_v2[4] != 2:
+        print("FAIL v2 vector version byte", file=sys.stderr)
+        return 1
+    if struct.unpack_from("<HH", good_v2, 24) != (1, 2) or good_v2[28:30] != bytes([0xAA, 0xBB]):
+        print("FAIL v2 basic payload layout", file=sys.stderr)
         return 1
 
     check_crypto_kat()

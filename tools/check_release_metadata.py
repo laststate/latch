@@ -141,11 +141,18 @@ def version_core(version: str) -> str:
 def validate(root: pathlib.Path, expected: str | None, require_tag: bool) -> list[str]:
     versions = collect_versions(root)
     full = expected or versions["C API"]
+    core = version_core(full)
     errors = []
     for name, value in versions.items():
-        target = version_core(full) if name == "CMake" else full
+        # CMake cannot carry a prerelease suffix, so its version is the numeric
+        # core. Every other source must name the exact release string. Comparing
+        # CMake against core(full) is intentional and verified by tests: a CMake
+        # core that diverges from the release core is still reported.
+        target = core if name == "CMake" else full
         if value != target:
             errors.append(f"{name} version is {value}, expected {target}")
+    if versions["CMake"] != core:
+        errors.append(f"CMake version {versions['CMake']} does not match release core {core}")
     if not changelog_has_release(root, full):
         errors.append(f"CHANGELOG.md has no dated [{full}] release section")
     if require_tag:
