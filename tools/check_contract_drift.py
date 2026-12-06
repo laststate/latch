@@ -108,7 +108,7 @@ def main() -> int:
     trace_lep = read(os.path.join(stale["trace"], "internal", "lep", "lep.go"))
     if trace_lep:
         check("TLVBuildID" not in trace_lep, "Trace lep.go still maps TLV 0x10 to BuildID", errors)
-        check("CurrentVersion = Version2" in trace_lep, "Trace current version != v2", errors)
+        check(re.search(r"CurrentVersion\s*=\s*Version2", trace_lep) is not None, "Trace current version != v2", errors)
     sim_lep = read(os.path.join(stale["simulator"], "internal", "lep", "lep.go"))
     if sim_lep:
         check("FlagCompressed uint8 = 1 << 3" not in sim_lep, "Simulator COMPRESSED bit != 4", errors)
