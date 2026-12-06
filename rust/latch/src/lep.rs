@@ -527,11 +527,7 @@ mod tests {
 
     #[test]
     fn tlv16_cpu64_complete_fields() {
-        let mut value = Vec::new();
-        value.push(1u8);
-        value.push(0x01u8);
-        value.push(5u8);
-        value.push(8u8);
+        let mut value = alloc::vec![1u8, 0x01u8, 5u8, 8u8];
         let mut regs = [0u64; 36];
         regs[2] = 0xdead_beef;
         regs[31] = 0x1234_5678_90ab_cdef;
@@ -539,7 +535,9 @@ mod tests {
         regs[33] = 2;
         regs[34] = 0xfeed;
         regs[35] = 0x1000;
-        for r in regs { value.extend_from_slice(&r.to_le_bytes()); }
+        for r in regs {
+            value.extend_from_slice(&r.to_le_bytes());
+        }
         assert_eq!(value.len(), 292);
         let mut payload = Vec::new();
         push_tlv(&mut payload, TLV_CPU64, &value);
@@ -603,11 +601,7 @@ mod tests {
 
     #[test]
     fn tlv24_capabilities_fields() {
-        let mut value = Vec::new();
-        value.push(1u8);
-        value.push(2u8);
-        value.push(5u8);
-        value.push(0u8);
+        let mut value = alloc::vec![1u8, 2u8, 5u8, 0u8];
         value.extend_from_slice(&0x0000_0109u32.to_le_bytes());
         assert_eq!(value.len(), 8);
         let mut payload = Vec::new();
