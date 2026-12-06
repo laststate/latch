@@ -61,45 +61,52 @@ unsafe extern "C" fn hkdf_sha256(
         ikm_slice,
     );
     let mut okm = vec![0u8; output_length];
+    // RustCrypto reports oversized output here; the C contract uses EINVAL.
     if hkdf.expand(info_slice, &mut okm).is_err() {
-        return ResultCode::Auth;
+        return ResultCode::Invalid;
     }
     if output_length != 0 {
         unsafe {
             core::ptr::copy_nonoverlapping(okm.as_ptr(), output, output_length);
         }
     }
+    for byte in okm.iter_mut() {
+        unsafe { core::ptr::write_volatile(byte, 0u8) };
+    }
     ResultCode::Ok
 }
 
-fn read_key(key: *const u8) -> [u8; 32] {
+fn read_key(key: *const u8) -> Result<[u8; 32], ResultCode> {
+    if key.is_null() {
+        return Err(ResultCode::Invalid);
+    }
     let mut out = [0u8; 32];
-    if !key.is_null() {
-        unsafe {
-            core::ptr::copy_nonoverlapping(key, out.as_mut_ptr(), 32);
-        }
+    unsafe {
+        core::ptr::copy_nonoverlapping(key, out.as_mut_ptr(), 32);
     }
-    out
+    Ok(out)
 }
 
-fn read_nonce(nonce: *const u8) -> [u8; 24] {
+fn read_nonce(nonce: *const u8) -> Result<[u8; 24], ResultCode> {
+    if nonce.is_null() {
+        return Err(ResultCode::Invalid);
+    }
     let mut out = [0u8; 24];
-    if !nonce.is_null() {
-        unsafe {
-            core::ptr::copy_nonoverlapping(nonce, out.as_mut_ptr(), 24);
-        }
+    unsafe {
+        core::ptr::copy_nonoverlapping(nonce, out.as_mut_ptr(), 24);
     }
-    out
+    Ok(out)
 }
 
-fn read_tag(tag: *const u8) -> [u8; TAG_SIZE] {
-    let mut out = [0u8; TAG_SIZE];
-    if !tag.is_null() {
-        unsafe {
-            core::ptr::copy_nonoverlapping(tag, out.as_mut_ptr(), TAG_SIZE);
-        }
+fn read_tag(tag: *const u8) -> Result<[u8; TAG_SIZE], ResultCode> {
+    if tag.is_null() {
+        return Err(ResultCode::Invalid);
     }
-    out
+    let mut out = [0u8; TAG_SIZE];
+    unsafe {
+        core::ptr::copy_nonoverlapping(tag, out.as_mut_ptr(), TAG_SIZE);
+    }
+    Ok(out)
 }
 
 unsafe extern "C" fn xchacha_encrypt(
@@ -122,8 +129,14 @@ unsafe extern "C" fn xchacha_encrypt(
     {
         return ResultCode::Invalid;
     }
-    let key = read_key(key);
-    let nonce = read_nonce(nonce);
+    let mut key = match read_key(key) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let mut nonce = match read_nonce(nonce) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
     let aad = if aad_length == 0 {
         &[][..]
     } else {
@@ -138,9 +151,17 @@ unsafe extern "C" fn xchacha_encrypt(
     buf.copy_from_slice(pt);
     let aead = XChaCha20Poly1305::new((&key).into());
     let n = aead::Nonce::<XChaCha20Poly1305>::from(nonce);
+    for byte in key.iter_mut().chain(nonce.iter_mut()) {
+        unsafe { core::ptr::write_volatile(byte, 0u8) };
+    }
     let tag_out = match aead.encrypt_in_place_detached(&n, aad, &mut buf) {
         Ok(t) => t,
-        Err(_) => return ResultCode::Auth,
+        Err(_) => {
+            for byte in buf.iter_mut() {
+                unsafe { core::ptr::write_volatile(byte, 0u8) };
+            }
+            return ResultCode::Auth;
+        }
     };
     if length != 0 {
         unsafe {
@@ -149,6 +170,9 @@ unsafe extern "C" fn xchacha_encrypt(
     }
     unsafe {
         core::ptr::copy_nonoverlapping(tag_out.as_ptr(), tag, TAG_SIZE);
+    }
+    for byte in buf.iter_mut() {
+        unsafe { core::ptr::write_volatile(byte, 0u8) };
     }
     ResultCode::Ok
 }
@@ -172,8 +196,14 @@ unsafe extern "C" fn xchacha_decrypt(
     {
         return ResultCode::Invalid;
     }
-    let key = read_key(key);
-    let nonce = read_nonce(nonce);
+    let mut key = match read_key(key) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
+    let mut nonce = match read_nonce(nonce) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
     let aad = if aad_length == 0 {
         &[][..]
     } else {
@@ -188,12 +218,21 @@ unsafe extern "C" fn xchacha_decrypt(
     buf.copy_from_slice(ct);
     let aead = XChaCha20Poly1305::new((&key).into());
     let n = aead::Nonce::<XChaCha20Poly1305>::from(nonce);
-    let tag_arr = read_tag(tag);
+    for byte in key.iter_mut().chain(nonce.iter_mut()) {
+        unsafe { core::ptr::write_volatile(byte, 0u8) };
+    }
+    let mut tag_arr = match read_tag(tag) {
+        Ok(value) => value,
+        Err(code) => return code,
+    };
     let tag_ref: &aead::Tag<XChaCha20Poly1305> = tag_arr.as_slice().into();
     if aead
         .decrypt_in_place_detached(&n, aad, &mut buf, tag_ref)
         .is_err()
     {
+        for byte in buf.iter_mut().chain(tag_arr.iter_mut()) {
+            unsafe { core::ptr::write_volatile(byte, 0u8) };
+        }
         return ResultCode::Auth;
     }
     // verify-only `plaintext == NULL` is supported via internal copy.
@@ -202,13 +241,16 @@ unsafe extern "C" fn xchacha_decrypt(
             core::ptr::copy_nonoverlapping(buf.as_ptr(), plaintext, length);
         }
     }
+    for byte in buf.iter_mut().chain(tag_arr.iter_mut()) {
+        unsafe { core::ptr::write_volatile(byte, 0u8) };
+    }
     ResultCode::Ok
 }
 
 pub fn install_reviewed_crypto_provider() -> ResultCode {
     let provider = CryptoProvider {
         name: c"rustcrypto-reviewed".as_ptr(),
-        version: c"pinned-in-lockfile".as_ptr(),
+        version: c"chacha20poly1305-0.10.1 hkdf-0.12.4 sha2-0.10.9 aead-0.5.2".as_ptr(),
         audit_reference: c"reviewed, not formally audited".as_ptr(),
         assurance: CryptoAssurance::ExternalReviewed,
         context: core::ptr::null_mut(),

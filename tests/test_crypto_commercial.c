@@ -203,5 +203,34 @@ int main(void) {
                                         .reject_plaintext = false,
                                         .allow_legacy_hmac = false};
     CHECK(ls_security_set_policy(&weak_policy) == LS_EINVAL);
+    /* Commercial profile forbids enabling legacy HMAC verification. */
+    ls_security_policy_t weak_legacy = {.algorithm = LS_SECURITY_XCHACHA20_POLY1305,
+                                        .key_id = 1u,
+                                        .reject_plaintext = true,
+                                        .allow_legacy_hmac = true};
+    CHECK(ls_security_set_policy(&weak_legacy) == LS_EINVAL);
+    /* Even if the in-memory flag were set, commercial verify rejects legacy HMAC. */
+    uint8_t legacy_key[32];
+    memset(legacy_key, 0x42, sizeof legacy_key);
+    CHECK(ls_security_set_key(legacy_key, sizeof legacy_key) == LS_OK);
+    uint8_t legacy_env[LS_LEP_HEADER_SIZE + 4u + LS_HMAC_SHA256_SIZE];
+    memset(legacy_env, 0, sizeof legacy_env);
+    legacy_env[0] = (uint8_t)(LS_MAGIC & 0xffu);
+    legacy_env[1] = (uint8_t)((LS_MAGIC >> 8) & 0xffu);
+    legacy_env[2] = (uint8_t)((LS_MAGIC >> 16) & 0xffu);
+    legacy_env[3] = (uint8_t)((LS_MAGIC >> 24) & 0xffu);
+    legacy_env[4] = (uint8_t)LS_LEP_CURRENT_VERSION;
+    legacy_env[5] = (uint8_t)LS_EVENT_ERROR;
+    legacy_env[7] = (uint8_t)LS_ENVELOPE_AUTHENTICATED;
+    uint32_t header_crc = ls_crc32(legacy_env, 20u);
+    legacy_env[20] = (uint8_t)(header_crc);
+    legacy_env[21] = (uint8_t)(header_crc >> 8);
+    legacy_env[22] = (uint8_t)(header_crc >> 16);
+    legacy_env[23] = (uint8_t)(header_crc >> 24);
+    /* payload_length = 0, payload_crc = 0; append HMAC-SHA256 over header+crc. */
+    ls_hmac_sha256(legacy_key, sizeof legacy_key, legacy_env, LS_LEP_HEADER_SIZE + 4u,
+                   legacy_env + LS_LEP_HEADER_SIZE + 4u);
+    ls_runtime.security_policy.allow_legacy_hmac = true;
+    CHECK(ls_envelope_verify_auth(legacy_env, sizeof legacy_env) == LS_EAUTH);
     return 0;
 }

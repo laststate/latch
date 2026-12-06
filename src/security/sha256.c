@@ -110,7 +110,7 @@ static void finish(sha256_context_t *context, uint8_t output[32]) {
         output[i * 4 + 2] = (uint8_t)(context->state[i] >> 8);
         output[i * 4 + 3] = (uint8_t)context->state[i];
     }
-    ls_memset(context, 0, sizeof *context);
+    ls_secure_zero(context, sizeof *context);
 }
 void ls_sha256(const uint8_t *data, size_t length, uint8_t output[32]) {
     if (!output || (!data && length)) {
@@ -243,6 +243,8 @@ ls_result_t ls_security_set_policy(const ls_security_policy_t *policy) {
         return LS_ENOTSUP;
     if (policy && !policy->reject_plaintext)
         return LS_EINVAL;
+    if (policy && policy->allow_legacy_hmac)
+        return LS_EINVAL;
 #endif
     if (!policy ||
         (policy->algorithm != LS_SECURITY_HMAC_SHA256 &&
@@ -316,6 +318,10 @@ ls_result_t ls_envelope_verify_auth(const uint8_t *data, size_t length) {
         size_t plaintext_length = 0;
         return ls_envelope_decrypt_payload(data, length, 0, 0, &plaintext_length);
     }
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    /* Commercial profile requires AEAD; legacy HMAC-SHA256 verify is disabled. */
+    return LS_EAUTH;
+#else
     if (!ls_runtime.security_policy.allow_legacy_hmac)
         return LS_EAUTH;
     uint8_t expected[LS_HMAC_SHA256_SIZE];
@@ -325,4 +331,5 @@ ls_result_t ls_envelope_verify_auth(const uint8_t *data, size_t length) {
         ls_constant_time_equal(expected, data + length - LS_HMAC_SHA256_SIZE, sizeof expected);
     ls_secure_zero(expected, sizeof expected);
     return valid ? LS_OK : LS_EAUTH;
+#endif
 }
