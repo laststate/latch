@@ -13,6 +13,7 @@
 
 #include "laststate/latch.h"
 #include "../src/core/internal.h"
+#include "../src/security/crypto_internal.h"
 
 #define CHECK(expression)                                                                          \
     do {                                                                                           \
@@ -66,6 +67,13 @@ static ls_result_t random_bytes(void *context, uint8_t *output, size_t length) {
     return LS_OK;
 }
 
+static ls_result_t failing_entropy(void *context, uint8_t *output, size_t length) {
+    (void)context;
+    if (output && length)
+        memset(output, 0xa5, length);
+    return LS_EIO;
+}
+
 static ls_result_t period2_bytes(void *context, uint8_t *output, size_t length) {
     unsigned int *tick = (unsigned int *)context;
     const uint8_t fill = ((*tick)++ & 1u) != 0u ? 0xB0u : 0xA0u;
@@ -73,6 +81,23 @@ static ls_result_t period2_bytes(void *context, uint8_t *output, size_t length) 
         output[index] = (uint8_t)(fill + index);
     }
     return LS_OK;
+}
+
+static uint8_t *nonce_output;
+static unsigned critical_count;
+static bool inject_nonce;
+
+static void inject_nonce_on_second_critical(void *context) {
+    (void)context;
+    if (!inject_nonce || !nonce_output)
+        return;
+    ++critical_count;
+    if (critical_count != 2u)
+        return;
+    ls_runtime.envelope_nonce_count = 1u;
+    ls_runtime.envelope_nonce_next = 1u;
+    ls_memcpy(ls_runtime.envelope_nonce_history[0], nonce_output + LS_LEP_HEADER_SIZE,
+              LS_XCHACHA20_NONCE_SIZE);
 }
 
 static ls_result_t count_tlv(void *context, uint16_t type, const uint8_t *value, uint16_t length) {
@@ -131,6 +156,7 @@ int main(void) {
         .firmware_build_id = "security01",
     };
     ls_config_t config = {.identity = &identity};
+    config.enter_critical = inject_nonce_on_second_critical;
     ls_memory_storage_t memory = {retained, sizeof(retained)};
     ls_storage_backend_t storage = {
         .name = "memory",
@@ -154,6 +180,7 @@ int main(void) {
 
     uint32_t random_state = 1u;
     ls_security_set_random_provider(random_bytes, &random_state);
+    CHECK(ls_security_set_entropy_provider(NULL) == LS_EINVAL);
     CHECK(ls_security_set_key(chacha_key, sizeof(chacha_key)) == LS_OK);
 
     /* Nonce history regression: a period-2 RNG repeats nonce A on the third
@@ -178,6 +205,58 @@ int main(void) {
     CHECK(ls_envelope_encode(&period_event, period_envelope, sizeof period_envelope, 3u,
                              &period_length) == LS_EAUTH);
     ls_security_set_random_provider(random_bytes, &random_state);
+
+    ls_crypto_entropy_provider_t failing_entropy_provider = {
+        .name = "failing-test-entropy",
+        .version = "1",
+        .audit_reference = "test fixture only",
+        .assurance = LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED,
+        .random = failing_entropy,
+    };
+    uint8_t random_output[4] = {0xa5u, 0xa5u, 0xa5u, 0xa5u};
+    ls_crypto_entropy_provider_t invalid_entropy = failing_entropy_provider;
+    invalid_entropy.name = NULL;
+    CHECK(ls_security_set_entropy_provider(&invalid_entropy) == LS_EINVAL);
+    invalid_entropy = failing_entropy_provider;
+    invalid_entropy.name = "";
+    CHECK(ls_security_set_entropy_provider(&invalid_entropy) == LS_EINVAL);
+    invalid_entropy = failing_entropy_provider;
+    invalid_entropy.version = NULL;
+    CHECK(ls_security_set_entropy_provider(&invalid_entropy) == LS_EINVAL);
+    invalid_entropy = failing_entropy_provider;
+    invalid_entropy.version = "";
+    CHECK(ls_security_set_entropy_provider(&invalid_entropy) == LS_EINVAL);
+    invalid_entropy = failing_entropy_provider;
+    invalid_entropy.audit_reference = NULL;
+    CHECK(ls_security_set_entropy_provider(&invalid_entropy) == LS_EINVAL);
+    invalid_entropy = failing_entropy_provider;
+    invalid_entropy.audit_reference = "";
+    CHECK(ls_security_set_entropy_provider(&invalid_entropy) == LS_EINVAL);
+    invalid_entropy = failing_entropy_provider;
+    invalid_entropy.random = NULL;
+    CHECK(ls_security_set_entropy_provider(&invalid_entropy) == LS_EINVAL);
+    CHECK(ls_security_set_entropy_provider(&failing_entropy_provider) == LS_OK);
+    CHECK(ls_security_entropy_provider_ready());
+    CHECK(ls_security_random(random_output, sizeof random_output) == LS_EIO);
+    CHECK(random_output[0] == 0u && random_output[1] == 0u && random_output[2] == 0u &&
+          random_output[3] == 0u);
+    ls_security_clear_entropy_provider();
+
+    /* A nonce recorded between the initial check and critical commit must be rejected. */
+    ls_security_set_random_provider(random_bytes, &random_state);
+    ls_runtime.envelope_nonce_count = 0u;
+    ls_runtime.envelope_nonce_next = 0u;
+    memset(ls_runtime.envelope_nonce_history, 0, sizeof ls_runtime.envelope_nonce_history);
+    uint8_t race_envelope[LS_MAX_EVENT_SIZE];
+    size_t race_length = 0u;
+    nonce_output = race_envelope;
+    inject_nonce = true;
+    critical_count = 0u;
+    CHECK(ls_envelope_encode(&period_event, race_envelope, sizeof race_envelope, 4u,
+                             &race_length) == LS_EAUTH);
+    inject_nonce = false;
+    nonce_output = NULL;
+    CHECK(race_length == 0u);
 
     uint8_t envelope[LS_MAX_EVENT_SIZE];
     size_t envelope_length = 0u;
@@ -326,6 +405,14 @@ int main(void) {
 
     CHECK(ls_envelope_visit_secure_replay(envelope, envelope_length, NULL, plaintext,
                                           sizeof(plaintext), count_tlv, &tlvs) == LS_EINVAL);
+    /* HMAC pads/scratch are zeroized; scratch is caller-visible for white-box check. */
+    uint8_t scratch[128], hmac_tag[32];
+    memset(scratch, 0xA5, sizeof scratch);
+    const uint8_t hmac_key[4] = {1u, 2u, 3u, 4u};
+    ls_hmac_sha256_with_scratch(hmac_key, sizeof hmac_key, (const uint8_t *)"x", 1u, hmac_tag,
+                                scratch);
+    for (size_t i = 0u; i < sizeof scratch; ++i)
+        CHECK(scratch[i] == 0u);
     ls_security_clear_key();
     CHECK(!ls_security_enabled());
     return 0;

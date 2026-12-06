@@ -32,8 +32,9 @@ candidate but never publishes automatically.
 ## crates.io
 
 The `laststate-latch` crate is `#![no_std]`, allocator-free and has no default
-features. Its safe LEP decoder works directly in Rust; capture FFI symbols need
-the C runtime linked into the final firmware.
+features. Its safe LEP decoder works directly in Rust; FFI symbols need the C
+runtime linked into the final firmware; `builtin-unqualified` is development-only
+and production requires an audited provider. Version `1.0.0-rc.2`.
 
 ```sh
 cargo fmt --manifest-path rust/latch/Cargo.toml -- --check

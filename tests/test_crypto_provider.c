@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "laststate/latch.h"
+#include "../src/core/internal.h"
 
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
@@ -27,6 +28,9 @@ typedef struct {
     ls_result_t hkdf_result;
     ls_result_t encrypt_result;
     ls_result_t decrypt_result;
+    unsigned verify_only_fail;
+    unsigned accept_tampered_aad;
+    unsigned accept_tampered_ciphertext;
 } provider_state_t;
 
 static uint8_t storage_bytes[50000];
@@ -72,6 +76,12 @@ static ls_result_t provider_decrypt(void *context, const uint8_t key[32], const 
                                     const uint8_t tag[16]) {
     provider_state_t *state = context;
     state->decrypt_calls++;
+    if (state->verify_only_fail && plaintext == NULL && state->decrypt_calls == 2u)
+        return LS_EIO;
+    if (state->accept_tampered_aad && plaintext == NULL && state->decrypt_calls == 3u)
+        return LS_OK;
+    if (state->accept_tampered_ciphertext && plaintext == NULL && state->decrypt_calls == 4u)
+        return LS_OK;
     if (state->decrypt_result != LS_OK) {
         return state->decrypt_result;
     }
@@ -97,6 +107,11 @@ static ls_result_t send_data(void *context, const uint8_t *data, size_t length) 
     memcpy(delivered, data, length);
     delivered_length = length;
     return LS_OK;
+}
+
+static uint32_t header_event_id(const uint8_t *envelope) {
+    return (uint32_t)envelope[12] | ((uint32_t)envelope[13] << 8) | ((uint32_t)envelope[14] << 16) |
+           ((uint32_t)envelope[15] << 24);
 }
 
 int main(void) {
@@ -146,6 +161,22 @@ int main(void) {
     ls_crypto_provider_t incomplete = provider;
     incomplete.hkdf_sha256 = NULL;
     CHECK(ls_security_set_crypto_provider(&incomplete) == LS_EINVAL);
+
+    provider_state_t kat_state = {0};
+    ls_crypto_provider_t kat_provider = provider;
+    kat_provider.context = &kat_state;
+    kat_state.verify_only_fail = 1u;
+    CHECK(ls_security_set_crypto_provider(&kat_provider) == LS_EAUTH);
+    kat_state.verify_only_fail = 0u;
+    kat_state.decrypt_calls = 0u;
+    kat_state.accept_tampered_aad = 1u;
+    CHECK(ls_security_set_crypto_provider(&kat_provider) == LS_EAUTH);
+    kat_state.accept_tampered_aad = 0u;
+    kat_state.decrypt_calls = 0u;
+    kat_state.accept_tampered_ciphertext = 1u;
+    CHECK(ls_security_set_crypto_provider(&kat_provider) == LS_EAUTH);
+    kat_state.accept_tampered_ciphertext = 0u;
+
     CHECK(ls_security_set_crypto_provider(&provider) == LS_OK);
     CHECK(strcmp(ls_security_crypto_provider_name(), "test-provider") == 0);
     CHECK(ls_security_crypto_provider_assurance() == LS_CRYPTO_ASSURANCE_EXTERNAL_AUDITED);
@@ -179,5 +210,34 @@ int main(void) {
     state.decrypt_result = LS_OK;
     CHECK(ls_envelope_decrypt_payload(delivered, delivered_length, plaintext, sizeof plaintext,
                                       &plaintext_length) == LS_OK);
+
+    /* event_id must not be a plaintext-CRC oracle: changing the key changes it. */
+    uint8_t key_a[LS_SECURITY_KEY_SIZE], key_b[LS_SECURITY_KEY_SIZE];
+    uint8_t envelope_a[256], envelope_b[256];
+    size_t length_a = 0u, length_b = 0u;
+    ls_event_t event = {.type = LS_EVENT_ERROR,
+                        .priority = LS_PRIORITY_ERROR,
+                        .message = "event-id-oracle",
+                        .severity = LS_SEVERITY_ERROR};
+    memset(key_a, 0x11, sizeof key_a);
+    memset(key_b, 0x22, sizeof key_b);
+    ls_event_t event_other = {.type = LS_EVENT_ERROR,
+                              .priority = LS_PRIORITY_ERROR,
+                              .message = "event-id-oracle-other",
+                              .severity = LS_SEVERITY_ERROR};
+    /* A keyless observer may use a cleartext envelope as the CRC oracle. */
+    ls_security_clear_key();
+    CHECK(ls_envelope_encode(&event, envelope_b, sizeof envelope_b, 7u, &length_b) == LS_OK);
+    uint32_t oracle_id = header_event_id(envelope_b);
+    CHECK(ls_security_set_key(key_a, sizeof key_a) == LS_OK);
+    CHECK(ls_envelope_encode(&event, envelope_a, sizeof envelope_a, 7u, &length_a) == LS_OK);
+    CHECK(header_event_id(envelope_a) != oracle_id);
+    /* Same key and sequence but different payload must still differ. */
+    CHECK(ls_envelope_encode(&event_other, envelope_b, sizeof envelope_b, 7u, &length_b) == LS_OK);
+    CHECK(header_event_id(envelope_a) != header_event_id(envelope_b));
+    /* Different key with the same payload and sequence must differ too. */
+    CHECK(ls_security_set_key(key_b, sizeof key_b) == LS_OK);
+    CHECK(ls_envelope_encode(&event, envelope_b, sizeof envelope_b, 7u, &length_b) == LS_OK);
+    CHECK(header_event_id(envelope_a) != header_event_id(envelope_b));
     return 0;
 }

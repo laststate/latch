@@ -1127,8 +1127,50 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
         return LS_EOVERFLOW;
     }
 
-    uint32_t event_id = ls_crc32(out + LS_LEP_HEADER_SIZE + metadata_size, payload.length) ^
-                        sequence ^ ls_hash_string(ls_build_id());
+    uint32_t event_id;
+    if (aead) {
+        /* A plaintext CRC here is an oracle for the encrypted payload. Derive
+         * the public identifier from the key instead; receivers read it from
+         * the authenticated header and use it in the KDF salt. */
+        uint32_t key_id = ls_runtime.security_policy.key_id;
+        uint8_t salt[12] = {(uint8_t)key_id,
+                            (uint8_t)(key_id >> 8),
+                            (uint8_t)(key_id >> 16),
+                            (uint8_t)(key_id >> 24),
+                            (uint8_t)sequence,
+                            (uint8_t)(sequence >> 8),
+                            (uint8_t)(sequence >> 16),
+                            (uint8_t)(sequence >> 24),
+                            0u,
+                            0u,
+                            0u,
+                            0u};
+        static const uint8_t label[] = "laststate/latch/event-id/v1";
+        /* Bind the identifier to the payload so the same sequence with different
+         * content still yields a distinct per-message key. The HKDF output stays
+         * pseudo-random without the key, so this is not a plaintext oracle. */
+        uint8_t info[64];
+        size_t info_length = sizeof label - 1u;
+        uint8_t event_id_bytes[4];
+        ls_memcpy(info, label, info_length);
+        ls_sha256(out + LS_LEP_HEADER_SIZE + metadata_size, payload.length, info + info_length);
+        info_length += LS_HMAC_SHA256_SIZE;
+        result = ls_crypto_hkdf_sha256(salt, sizeof salt, ls_runtime.security_key,
+                                       ls_runtime.security_key_length, info, info_length,
+                                       event_id_bytes, sizeof event_id_bytes);
+        ls_secure_zero(salt, sizeof salt);
+        ls_secure_zero(info, info_length);
+        if (result != LS_OK) {
+            ls_secure_zero(event_id_bytes, sizeof event_id_bytes);
+            ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
+            return result;
+        }
+        event_id = read_u32(event_id_bytes);
+        ls_secure_zero(event_id_bytes, sizeof event_id_bytes);
+    } else {
+        event_id = ls_crc32(out + LS_LEP_HEADER_SIZE, payload.length) ^ sequence ^
+                   ls_hash_string(ls_build_id());
+    }
     uint8_t flags = secured ? LS_ENVELOPE_AUTHENTICATED : 0u;
     if (aead) {
         flags |= LS_ENVELOPE_ENCRYPTED | LS_ENVELOPE_AEAD;
@@ -1150,13 +1192,16 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
             ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
             return result;
         }
+        ls_enter_critical();
         for (size_t index = 0u; index < ls_runtime.envelope_nonce_count; ++index) {
             if (ls_constant_time_equal(nonce, ls_runtime.envelope_nonce_history[index],
                                        LS_XCHACHA20_NONCE_SIZE)) {
+                ls_leave_critical();
                 ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
                 return LS_EAUTH;
             }
         }
+        ls_leave_critical();
 
         uint32_t key_id = ls_runtime.security_policy.key_id;
         write_u32(nonce + 24u, key_id);
@@ -1190,6 +1235,16 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
 
         uint32_t payload_crc = ls_crc32(out + LS_LEP_HEADER_SIZE, metadata_size + payload.length);
         write_u32(out + crc_offset, payload_crc);
+        ls_enter_critical();
+        /* Re-check inside the critical section: another core may have recorded it. */
+        for (size_t index = 0u; index < ls_runtime.envelope_nonce_count; ++index) {
+            if (ls_constant_time_equal(nonce, ls_runtime.envelope_nonce_history[index],
+                                       LS_XCHACHA20_NONCE_SIZE)) {
+                ls_leave_critical();
+                ls_secure_zero(out, crc_offset + 4u + authentication_size);
+                return LS_EAUTH;
+            }
+        }
         ls_memcpy(ls_runtime.envelope_nonce_history[ls_runtime.envelope_nonce_next], nonce,
                   LS_XCHACHA20_NONCE_SIZE);
         ls_runtime.envelope_nonce_next =
@@ -1197,6 +1252,7 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
         if (ls_runtime.envelope_nonce_count < LS_NONCE_HISTORY_DEPTH) {
             ++ls_runtime.envelope_nonce_count;
         }
+        ls_leave_critical();
         *length = crc_offset + 4u + authentication_size;
     } else {
         size_t crc_offset = LS_LEP_HEADER_SIZE + payload.length;
@@ -1340,6 +1396,15 @@ bool ls_envelope_replay_accept(ls_envelope_replay_t *replay, uint32_t sequence) 
     return true;
 }
 
+static bool plaintext_rejected(void) {
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    /* Fail closed even when no key is configured. */
+    return ls_runtime.security_policy.reject_plaintext;
+#else
+    return ls_security_enabled() && ls_runtime.security_policy.reject_plaintext;
+#endif
+}
+
 static ls_result_t visit_payload(const uint8_t *payload, size_t payload_length,
                                  ls_tlv_visitor_t visitor, void *context) {
     if (!visitor) {
@@ -1443,13 +1508,19 @@ ls_result_t ls_envelope_visit_secure(const uint8_t *data, size_t length, uint8_t
     if (result != LS_OK) {
         return result;
     }
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    /* Production: replay-checked visitor is required for authenticated input. */
+    if (info.flags & LS_ENVELOPE_AUTHENTICATED) {
+        return LS_EAUTH;
+    }
+#endif
     if (!(info.flags & LS_ENVELOPE_ENCRYPTED)) {
         if (info.flags & LS_ENVELOPE_AUTHENTICATED) {
             result = ls_envelope_verify_auth(data, length);
             if (result != LS_OK) {
                 return result;
             }
-        } else if (ls_security_enabled() && ls_runtime.security_policy.reject_plaintext) {
+        } else if (plaintext_rejected()) {
             return LS_EAUTH;
         }
         return visit_payload(data + LS_LEP_HEADER_SIZE, info.payload_length, visitor, context);
@@ -1496,7 +1567,7 @@ ls_result_t ls_envelope_visit_secure_replay(const uint8_t *data, size_t length,
             if (!ls_envelope_replay_accept(replay, info.sequence)) {
                 return LS_EAUTH;
             }
-        } else if (ls_security_enabled() && ls_runtime.security_policy.reject_plaintext) {
+        } else if (plaintext_rejected()) {
             return LS_EAUTH;
         }
         return visit_payload(data + LS_LEP_HEADER_SIZE, info.payload_length, visitor, context);

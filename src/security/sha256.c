@@ -8,6 +8,7 @@
 // Heap-free, bounded, deterministic.
 
 #include "../core/internal.h"
+#include "crypto_internal.h"
 #include "laststate/security.h"
 typedef struct {
     uint32_t state[8];
@@ -109,7 +110,7 @@ static void finish(sha256_context_t *context, uint8_t output[32]) {
         output[i * 4 + 2] = (uint8_t)(context->state[i] >> 8);
         output[i * 4 + 3] = (uint8_t)context->state[i];
     }
-    ls_memset(context, 0, sizeof *context);
+    ls_secure_zero(context, sizeof *context);
 }
 void ls_sha256(const uint8_t *data, size_t length, uint8_t output[32]) {
     if (!output || (!data && length)) {
@@ -123,9 +124,11 @@ void ls_sha256(const uint8_t *data, size_t length, uint8_t output[32]) {
     finish(&context, output);
 }
 
-void ls_hmac_sha256(const uint8_t *key, size_t key_length, const uint8_t *data, size_t length,
-                    uint8_t output[32]) {
-    uint8_t normalized[64], inner_hash[32], inner_pad[64], outer_pad[64];
+void ls_hmac_sha256_with_scratch(const uint8_t *key, size_t key_length, const uint8_t *data,
+                                 size_t length, uint8_t output[32], uint8_t scratch[128]) {
+    uint8_t normalized[64], inner_hash[32];
+    uint8_t *inner_pad = scratch;
+    uint8_t *outer_pad = scratch + 64;
     ls_memset(normalized, 0, sizeof normalized);
     if (key_length > 64u) {
         sha256_context_t hash;
@@ -135,8 +138,8 @@ void ls_hmac_sha256(const uint8_t *key, size_t key_length, const uint8_t *data, 
     } else if (key && key_length)
         ls_memcpy(normalized, key, key_length);
     for (unsigned i = 0; i < 64; i++) {
-        inner_pad[i] = normalized[i] ^ 0x36u;
-        outer_pad[i] = normalized[i] ^ 0x5cu;
+        inner_pad[i] = (uint8_t)(normalized[i] ^ 0x36u);
+        outer_pad[i] = (uint8_t)(normalized[i] ^ 0x5cu);
     }
     sha256_context_t inner;
     init(&inner);
@@ -148,8 +151,15 @@ void ls_hmac_sha256(const uint8_t *key, size_t key_length, const uint8_t *data, 
     update(&outer, outer_pad, 64);
     update(&outer, inner_hash, 32);
     finish(&outer, output);
-    ls_memset(normalized, 0, sizeof normalized);
-    ls_memset(inner_hash, 0, sizeof inner_hash);
+    ls_secure_zero(normalized, sizeof normalized);
+    ls_secure_zero(inner_hash, sizeof inner_hash);
+    ls_secure_zero(scratch, 128);
+}
+void ls_hmac_sha256(const uint8_t *key, size_t key_length, const uint8_t *data, size_t length,
+                    uint8_t output[32]) {
+    uint8_t scratch[128];
+    ls_hmac_sha256_with_scratch(key, key_length, data, length, output, scratch);
+    ls_secure_zero(scratch, sizeof scratch);
 }
 ls_result_t ls_hkdf_sha256(const uint8_t *salt, size_t salt_length, const uint8_t *ikm,
                            size_t ikm_length, const uint8_t *info, size_t info_length,
@@ -231,6 +241,10 @@ ls_result_t ls_security_set_policy(const ls_security_policy_t *policy) {
 #if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
     if (policy && policy->algorithm == LS_SECURITY_HMAC_SHA256)
         return LS_ENOTSUP;
+    if (policy && !policy->reject_plaintext)
+        return LS_EINVAL;
+    if (policy && policy->allow_legacy_hmac)
+        return LS_EINVAL;
 #endif
     if (!policy ||
         (policy->algorithm != LS_SECURITY_HMAC_SHA256 &&
@@ -253,12 +267,34 @@ void ls_security_set_random_provider(ls_crypto_random_fn random, void *context) 
     ls_leave_critical();
 }
 ls_result_t ls_security_random(uint8_t *output, size_t length) {
-    if ((!output && length) || !ls_runtime.crypto_random)
+    if (!output && length)
+        return LS_ENOTSUP;
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    if (ls_runtime.has_entropy_provider && ls_security_entropy_provider_ready()) {
+        ls_result_t r =
+            ls_runtime.entropy_provider.random(ls_runtime.entropy_provider.context, output, length);
+        if (r != LS_OK && output)
+            ls_secure_zero(output, length);
+        return r;
+    }
+    if (output)
+        ls_secure_zero(output, length);
+    return LS_EAUTH;
+#else
+    if (ls_runtime.has_entropy_provider && ls_runtime.entropy_provider.random) {
+        ls_result_t r =
+            ls_runtime.entropy_provider.random(ls_runtime.entropy_provider.context, output, length);
+        if (r != LS_OK && output)
+            ls_secure_zero(output, length);
+        return r;
+    }
+    if (!ls_runtime.crypto_random)
         return LS_ENOTSUP;
     ls_result_t result = ls_runtime.crypto_random(ls_runtime.crypto_random_context, output, length);
     if (result != LS_OK && output)
         ls_secure_zero(output, length);
     return result;
+#endif
 }
 bool ls_replay_accept(uint32_t sequence) {
     ls_envelope_replay_t replay = {
@@ -282,6 +318,10 @@ ls_result_t ls_envelope_verify_auth(const uint8_t *data, size_t length) {
         size_t plaintext_length = 0;
         return ls_envelope_decrypt_payload(data, length, 0, 0, &plaintext_length);
     }
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    /* Commercial profile requires AEAD; legacy HMAC-SHA256 verify is disabled. */
+    return LS_EAUTH;
+#else
     if (!ls_runtime.security_policy.allow_legacy_hmac)
         return LS_EAUTH;
     uint8_t expected[LS_HMAC_SHA256_SIZE];
@@ -291,4 +331,5 @@ ls_result_t ls_envelope_verify_auth(const uint8_t *data, size_t length) {
         ls_constant_time_equal(expected, data + length - LS_HMAC_SHA256_SIZE, sizeof expected);
     ls_secure_zero(expected, sizeof expected);
     return valid ? LS_OK : LS_EAUTH;
+#endif
 }

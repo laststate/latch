@@ -62,6 +62,29 @@ static ls_result_t provider_known_answer_test(const ls_crypto_provider_t *provid
                                              ciphertext, recovered, sizeof recovered, tag);
     if (r != LS_OK || !bytes_equal(recovered, plaintext, sizeof recovered))
         return LS_EAUTH;
+    /* Verify-only decrypt (plaintext == NULL) must authenticate without writing. */
+    r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad, sizeof aad - 1u,
+                                             ciphertext, NULL, sizeof recovered, tag);
+    if (r != LS_OK)
+        return LS_EAUTH;
+    /* Tampered AAD must not authenticate. */
+    r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad + 1u,
+                                             sizeof aad - 2u, ciphertext, NULL, sizeof recovered,
+                                             tag);
+    if (r == LS_OK)
+        return LS_EAUTH;
+    /* Tampered ciphertext must not authenticate. */
+    {
+        uint8_t tampered[14];
+        ls_memcpy(tampered, ciphertext, sizeof tampered);
+        tampered[0] ^= 1u;
+        r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad,
+                                                 sizeof aad - 1u, tampered, NULL, sizeof tampered,
+                                                 tag);
+        ls_secure_zero(tampered, sizeof tampered);
+        if (r == LS_OK)
+            return LS_EAUTH;
+    }
     tag[0] ^= 1u;
     r = provider->xchacha20_poly1305_decrypt(provider->context, key, nonce, aad, sizeof aad - 1u,
                                              ciphertext, recovered, sizeof recovered, tag);
@@ -70,6 +93,36 @@ static ls_result_t provider_known_answer_test(const ls_crypto_provider_t *provid
     ls_secure_zero(ciphertext, sizeof ciphertext);
     ls_secure_zero(tag, sizeof tag);
     return r == LS_EAUTH ? LS_OK : LS_EAUTH;
+}
+
+ls_result_t ls_security_set_entropy_provider(const ls_crypto_entropy_provider_t *provider) {
+    if (!provider || !provider->name || !provider->name[0] || !provider->version ||
+        !provider->version[0] || !provider->audit_reference || !provider->audit_reference[0] ||
+        !provider->random)
+        return LS_EINVAL;
+    if (!assurance_meets_policy(provider->assurance))
+        return LS_EAUTH;
+    ls_enter_critical();
+    ls_runtime.entropy_provider = *provider;
+    ls_runtime.has_entropy_provider = true;
+    ls_leave_critical();
+    return LS_OK;
+}
+
+void ls_security_clear_entropy_provider(void) {
+    ls_enter_critical();
+    ls_secure_zero(&ls_runtime.entropy_provider, sizeof ls_runtime.entropy_provider);
+    ls_runtime.has_entropy_provider = false;
+    ls_leave_critical();
+}
+
+bool ls_security_entropy_provider_ready(void) {
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    return ls_runtime.has_entropy_provider &&
+           assurance_meets_policy(ls_runtime.entropy_provider.assurance);
+#else
+    return ls_runtime.has_entropy_provider;
+#endif
 }
 
 ls_result_t ls_security_set_crypto_provider(const ls_crypto_provider_t *provider) {
@@ -83,14 +136,18 @@ ls_result_t ls_security_set_crypto_provider(const ls_crypto_provider_t *provider
     ls_result_t kat = provider_known_answer_test(provider);
     if (kat != LS_OK)
         return kat;
+    ls_enter_critical();
     ls_runtime.crypto_provider = *provider;
     ls_runtime.has_crypto_provider = true;
+    ls_leave_critical();
     return LS_OK;
 }
 
 void ls_security_clear_crypto_provider(void) {
+    ls_enter_critical();
     ls_secure_zero(&ls_runtime.crypto_provider, sizeof ls_runtime.crypto_provider);
     ls_runtime.has_crypto_provider = false;
+    ls_leave_critical();
 }
 
 const char *ls_security_crypto_provider_name(void) {
@@ -115,20 +172,31 @@ bool ls_security_crypto_provider_ready(void) {
 #endif
 }
 
-static ls_result_t require_provider_if_configured(void) {
-    return ls_security_crypto_provider_ready() ? LS_OK : LS_EAUTH;
+static ls_result_t provider_snapshot(ls_crypto_provider_t *out, bool *installed) {
+    ls_enter_critical();
+    *out = ls_runtime.crypto_provider;
+    *installed = ls_runtime.has_crypto_provider;
+    ls_leave_critical();
+#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
+    if (!*installed || !assurance_meets_policy(out->assurance))
+        return LS_EAUTH;
+#else
+    (void)installed;
+#endif
+    return LS_OK;
 }
 
 ls_result_t ls_crypto_hkdf_sha256(const uint8_t *salt, size_t salt_length, const uint8_t *ikm,
                                   size_t ikm_length, const uint8_t *info, size_t info_length,
                                   uint8_t *output, size_t output_length) {
-    ls_result_t gate = require_provider_if_configured();
+    ls_crypto_provider_t provider;
+    bool installed;
+    ls_result_t gate = provider_snapshot(&provider, &installed);
     if (gate != LS_OK)
         return gate;
-    if (ls_runtime.has_crypto_provider)
-        return ls_runtime.crypto_provider.hkdf_sha256(ls_runtime.crypto_provider.context, salt,
-                                                      salt_length, ikm, ikm_length, info,
-                                                      info_length, output, output_length);
+    if (installed)
+        return provider.hkdf_sha256(provider.context, salt, salt_length, ikm, ikm_length, info,
+                                    info_length, output, output_length);
     return ls_hkdf_sha256(salt, salt_length, ikm, ikm_length, info, info_length, output,
                           output_length);
 }
@@ -137,13 +205,14 @@ ls_result_t ls_crypto_xchacha20_poly1305_encrypt(const uint8_t key[32], const ui
                                                  const uint8_t *aad, size_t aad_length,
                                                  const uint8_t *plaintext, uint8_t *ciphertext,
                                                  size_t length, uint8_t tag[16]) {
-    ls_result_t gate = require_provider_if_configured();
+    ls_crypto_provider_t provider;
+    bool installed;
+    ls_result_t gate = provider_snapshot(&provider, &installed);
     if (gate != LS_OK)
         return gate;
-    if (ls_runtime.has_crypto_provider)
-        return ls_runtime.crypto_provider.xchacha20_poly1305_encrypt(
-            ls_runtime.crypto_provider.context, key, nonce, aad, aad_length, plaintext, ciphertext,
-            length, tag);
+    if (installed)
+        return provider.xchacha20_poly1305_encrypt(provider.context, key, nonce, aad, aad_length,
+                                                   plaintext, ciphertext, length, tag);
     return ls_xchacha20_poly1305_encrypt(key, nonce, aad, aad_length, plaintext, ciphertext, length,
                                          tag);
 }
@@ -152,13 +221,14 @@ ls_result_t ls_crypto_xchacha20_poly1305_decrypt(const uint8_t key[32], const ui
                                                  const uint8_t *aad, size_t aad_length,
                                                  const uint8_t *ciphertext, uint8_t *plaintext,
                                                  size_t length, const uint8_t tag[16]) {
-    ls_result_t gate = require_provider_if_configured();
+    ls_crypto_provider_t provider;
+    bool installed;
+    ls_result_t gate = provider_snapshot(&provider, &installed);
     if (gate != LS_OK)
         return gate;
-    if (ls_runtime.has_crypto_provider)
-        return ls_runtime.crypto_provider.xchacha20_poly1305_decrypt(
-            ls_runtime.crypto_provider.context, key, nonce, aad, aad_length, ciphertext, plaintext,
-            length, tag);
+    if (installed)
+        return provider.xchacha20_poly1305_decrypt(provider.context, key, nonce, aad, aad_length,
+                                                   ciphertext, plaintext, length, tag);
     return ls_xchacha20_poly1305_decrypt(key, nonce, aad, aad_length, ciphertext, plaintext, length,
                                          tag);
 }

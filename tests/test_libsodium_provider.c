@@ -25,6 +25,13 @@ int main(void) {
     CHECK(ls_security_set_crypto_provider(&provider) == LS_OK);
     CHECK(strcmp(ls_security_crypto_provider_name(), "libsodium") == 0);
     CHECK(ls_security_crypto_provider_ready());
+    /* Entropy provider is separate and uses the same audited libsodium artifact. */
+    CHECK(ls_libsodium_set_entropy_provider() == LS_OK);
+    CHECK(ls_security_entropy_provider_ready());
+    uint8_t random_bytes[32] = {0};
+    CHECK(ls_security_random(random_bytes, sizeof random_bytes) == LS_OK);
+    /* No statistical claim: only successful fill semantics are asserted. */
+    ls_security_clear_entropy_provider();
     ls_security_clear_crypto_provider();
     return 0;
 }
