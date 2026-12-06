@@ -1227,9 +1227,11 @@ ls_result_t ls_envelope_encode(const ls_event_t *event, uint8_t *out, size_t cap
             (uint8_t)(sequence >> 16), (uint8_t)(sequence >> 24), (uint8_t)event_id,
             (uint8_t)(event_id >> 8),  (uint8_t)(event_id >> 16), (uint8_t)(event_id >> 24),
         };
-        if (label == NULL) {
+        if (label == NULL) { /* LCOV_EXCL_BR_LINE unreachable: encoder wrote a valid version */
+            /* LCOV_EXCL_START unreachable fail-closed */
             ls_secure_zero(out, LS_LEP_HEADER_SIZE + metadata_size + payload.length);
             return LS_ECORRUPT;
+            /* LCOV_EXCL_STOP */
         }
         result = ls_crypto_hkdf_sha256(salt, sizeof(salt), ls_runtime.security_key,
                                        ls_runtime.security_key_length, (const uint8_t *)label,
@@ -1488,9 +1490,9 @@ ls_result_t ls_envelope_decrypt_payload(const uint8_t *data, size_t length, uint
         (uint8_t)(sequence >> 16), (uint8_t)(sequence >> 24), (uint8_t)event_id,
         (uint8_t)(event_id >> 8),  (uint8_t)(event_id >> 16), (uint8_t)(event_id >> 24),
     };
-    if (label == NULL) {
+    if (label == NULL) { /* LCOV_EXCL_BR_LINE unreachable after ls_envelope_validate range check */
         /* Unreachable after ls_envelope_validate range check; fail closed. */
-        return LS_ECORRUPT;
+        return LS_ECORRUPT; /* LCOV_EXCL_LINE */
     }
     result = ls_crypto_hkdf_sha256(salt, sizeof(salt), ls_runtime.security_key,
                                    ls_runtime.security_key_length, (const uint8_t *)label,

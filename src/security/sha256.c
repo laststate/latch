@@ -318,8 +318,10 @@ ls_result_t ls_envelope_verify_auth(const uint8_t *data, size_t length) {
         size_t plaintext_length = 0;
         /* Cross-version crypto is impossible by construction: only versions
          * with a version-bound HKDF label may derive keys; never translate. */
+        /* LCOV_EXCL_START unreachable after ls_envelope_validate */
         if (envelope_hkdf_label(info.version) == NULL)
             return LS_ECORRUPT;
+        /* LCOV_EXCL_STOP */
         return ls_envelope_decrypt_payload(data, length, 0, 0, &plaintext_length);
     }
 #if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
