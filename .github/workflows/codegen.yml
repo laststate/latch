@@ -1,0 +1,24 @@
+name: codegen
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tlv-codegen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: regenerate TLV constants from vendored registry
+        run: python tools/codegen.py generate --registry vendored/protocol/registry.json --out generated
+      - name: generated == vendored registry (no drift)
+        run: git diff --exit-code generated
+      - name: generated artifacts committed
+        run: python tools/codegen.py check --registry vendored/protocol/registry.json --out generated

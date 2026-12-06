@@ -357,6 +357,8 @@ pub fn crc32(data: &[u8]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    extern crate alloc;
+    use alloc::vec::Vec;
 
     const BASIC_VECTOR: [u8; 34] = [
         0x4c, 0x53, 0x54, 0x50, 0x01, 0x02, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00,
@@ -494,5 +496,131 @@ mod tests {
         assert_eq!(envelope.version, LEP_VERSION_2);
         assert_eq!(hkdf_label(envelope.version), Some(HKDF_LABEL_V2));
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+    }
+
+    // ---- LEP v2 semantic TLV tests: assert FIELDS, registry-exact ----
+    const TLV_CPU64: u16 = 16;
+    const TLV_POWERFAIL_SEAL: u16 = 23;
+    const TLV_CAPABILITIES: u16 = 24;
+
+    fn envelope_with_tlvs(payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(24 + payload.len() + 4);
+        out.extend_from_slice(b"LSTP");
+        out.push(2);
+        out.push(1);
+        out.push(0);
+        out.push(0);
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(&1000u32.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(&crc32(&out).to_le_bytes());
+        out.extend_from_slice(payload);
+        out.extend_from_slice(&crc32(payload).to_le_bytes());
+        out
+    }
+
+    fn push_tlv(out: &mut Vec<u8>, ty: u16, value: &[u8]) {
+        out.extend_from_slice(&ty.to_le_bytes());
+        out.extend_from_slice(&(value.len() as u16).to_le_bytes());
+        out.extend_from_slice(value);
+    }
+
+    #[test]
+    fn tlv16_cpu64_complete_fields() {
+        let mut value = Vec::new();
+        value.push(1u8);
+        value.push(0x01u8);
+        value.push(5u8);
+        value.push(8u8);
+        let mut regs = [0u64; 36];
+        regs[2] = 0xdead_beef;
+        regs[31] = 0x1234_5678_90ab_cdef;
+        regs[32] = 0x8000_0000_0000_0001;
+        regs[33] = 2;
+        regs[34] = 0xfeed;
+        regs[35] = 0x1000;
+        for r in regs { value.extend_from_slice(&r.to_le_bytes()); }
+        assert_eq!(value.len(), 292);
+        let mut payload = Vec::new();
+        push_tlv(&mut payload, TLV_CPU64, &value);
+        let raw = envelope_with_tlvs(&payload);
+        let env = Envelope::parse(&raw).expect("parse");
+        let tlvs: Vec<Tlv> = env.tlvs().collect::<Result<_, _>>().expect("tlvs");
+        assert_eq!(tlvs.len(), 1);
+        assert_eq!(tlvs[0].field_type, TLV_CPU64);
+        let v = tlvs[0].value;
+        assert_eq!(v.len(), 292);
+        assert_eq!(v[0], 1);
+        assert_eq!(v[1], 0x01);
+        assert_eq!(v[2], 5);
+        assert_eq!(v[3], 8);
+        let read = |i: usize| u64::from_le_bytes(v[4 + i * 8..4 + i * 8 + 8].try_into().unwrap());
+        assert_eq!(read(2), 0xdead_beef);
+        assert_eq!(read(31), 0x1234_5678_90ab_cdef);
+        assert_eq!(read(32), 0x8000_0000_0000_0001);
+        assert_eq!(read(33), 2);
+        assert_eq!(read(34), 0xfeed);
+        assert_eq!(read(35), 0x1000);
+    }
+
+    #[test]
+    fn tlv16_cpu64_unavailable_is_four_bytes() {
+        let value = [1u8, 0x02, 5, 8];
+        let mut payload = Vec::new();
+        push_tlv(&mut payload, TLV_CPU64, &value);
+        let raw = envelope_with_tlvs(&payload);
+        let env = Envelope::parse(&raw).expect("parse");
+        let tlvs: Vec<Tlv> = env.tlvs().collect::<Result<_, _>>().expect("tlvs");
+        assert_eq!(tlvs[0].value.len(), 4);
+        assert_eq!(tlvs[0].value[1], 0x02);
+    }
+
+    #[test]
+    fn tlv23_powerfail_seal_fields() {
+        let mut value = Vec::new();
+        value.push(1u8);
+        value.push(1u8);
+        value.push(1u8);
+        value.extend_from_slice(&3300u16.to_le_bytes());
+        value.extend_from_slice(&7u32.to_le_bytes());
+        value.extend_from_slice(&0xdead_beefu32.to_le_bytes());
+        assert_eq!(value.len(), 13);
+        let mut payload = Vec::new();
+        push_tlv(&mut payload, TLV_POWERFAIL_SEAL, &value);
+        let raw = envelope_with_tlvs(&payload);
+        let env = Envelope::parse(&raw).expect("parse");
+        let tlvs: Vec<Tlv> = env.tlvs().collect::<Result<_, _>>().expect("tlvs");
+        assert_eq!(tlvs[0].field_type, TLV_POWERFAIL_SEAL);
+        let v = tlvs[0].value;
+        assert_eq!(v.len(), 13);
+        assert_eq!(v[0], 1);
+        assert_eq!(v[1], 1);
+        assert_eq!(v[2], 1);
+        assert_eq!(u16::from_le_bytes([v[3], v[4]]), 3300);
+        assert_eq!(u32::from_le_bytes([v[5], v[6], v[7], v[8]]), 7);
+        assert_eq!(u32::from_le_bytes([v[9], v[10], v[11], v[12]]), 0xdead_beef);
+    }
+
+    #[test]
+    fn tlv24_capabilities_fields() {
+        let mut value = Vec::new();
+        value.push(1u8);
+        value.push(2u8);
+        value.push(5u8);
+        value.push(0u8);
+        value.extend_from_slice(&0x0000_0109u32.to_le_bytes());
+        assert_eq!(value.len(), 8);
+        let mut payload = Vec::new();
+        push_tlv(&mut payload, TLV_CAPABILITIES, &value);
+        let raw = envelope_with_tlvs(&payload);
+        let env = Envelope::parse(&raw).expect("parse");
+        let tlvs: Vec<Tlv> = env.tlvs().collect::<Result<_, _>>().expect("tlvs");
+        assert_eq!(tlvs[0].field_type, TLV_CAPABILITIES);
+        let v = tlvs[0].value;
+        assert_eq!(v.len(), 8);
+        assert_eq!(v[0], 1);
+        assert_eq!(v[1], 2);
+        assert_eq!(v[2], 5);
+        assert_eq!(u32::from_le_bytes([v[4], v[5], v[6], v[7]]), 0x0000_0109);
     }
 }
