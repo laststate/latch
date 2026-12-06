@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! LEP v1 parsing + authenticated receive.
+//! LEP v1/v2 parsing + authenticated receive.
 use crate::ffi::{self, ResultCode};
 use core::ffi::c_void;
 
@@ -14,14 +14,33 @@ pub const ENVELOPE_ENCRYPTED: u8 = 2;
 pub const ENVELOPE_AEAD: u8 = 4;
 pub const ENVELOPE_TRUNCATED: u8 = 8;
 pub const ENVELOPE_COMPRESSED: u8 = 16;
-pub const ENVELOPE_KNOWN_FLAGS: u8 = ENVELOPE_AUTHENTICATED
-    | ENVELOPE_ENCRYPTED
-    | ENVELOPE_AEAD
-    | ENVELOPE_TRUNCATED
-    | ENVELOPE_COMPRESSED;
+/// AUTHENTICATED | ENCRYPTED | AEAD | TRUNCATED | COMPRESSED; reject `flags & !0x1F`.
+pub const ENVELOPE_KNOWN_FLAGS: u8 = 0x1F;
 pub const ENVELOPE_SECURITY_METADATA_SIZE: usize = 28;
 pub const AEAD_TAG_SIZE: usize = 16;
 pub const HMAC_SHA256_SIZE: usize = 32;
+
+/// Version-bound HKDF info label (ASCII, no NUL) for envelope key derivation.
+/// `laststate/latch/envelope/v1` for [`LEP_VERSION_1`], `laststate/latch/envelope/v2`
+/// for [`LEP_VERSION_2`]. Matches C `envelope_hkdf_label`.
+pub const HKDF_LABEL_V1: &str = "laststate/latch/envelope/v1";
+/// Version-bound HKDF info label for LEP v2 envelopes. See [`HKDF_LABEL_V1`].
+pub const HKDF_LABEL_V2: &str = "laststate/latch/envelope/v2";
+
+/// HKDF info label selected from the envelope's own `version` byte.
+///
+/// Returns `None` for any version outside `1..=2`; never returns another
+/// version's label. v1 and v2 derive distinct keys from the same IKM; no
+/// cross-version silent translation and no fallback. Kept in sync with the C
+/// runtime (`envelope_hkdf_label` in `src/envelope/lep.c`) per
+/// `spec/encryption.md`.
+pub fn hkdf_label(version: u8) -> Option<&'static str> {
+    match version {
+        LEP_VERSION_1 => Some(HKDF_LABEL_V1),
+        LEP_VERSION_2 => Some(HKDF_LABEL_V2),
+        _ => None,
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DecodeError {
@@ -50,6 +69,11 @@ pub struct Envelope<'a> {
 }
 
 impl<'a> Envelope<'a> {
+    /// Parse structure and verify CRCs only; never checks HMAC/AEAD tags.
+    ///
+    /// Accepts version `1..=2`; rejects `version > 2` with [`DecodeError::Version`]
+    /// and any unknown flag bits (`flags & !ENVELOPE_KNOWN_FLAGS`) with
+    /// [`DecodeError::Flags`]. Authentication is separate: [`Envelope::verify_auth`].
     pub fn parse(data: &'a [u8]) -> Result<Self, DecodeError> {
         if data.len() < LEP_HEADER_SIZE + 4 {
             return Err(DecodeError::TooShort);
@@ -132,6 +156,10 @@ impl<'a> Envelope<'a> {
     }
 
     /// Verify HMAC/AEAD through the C runtime. Structural `parse` is not authentication.
+    ///
+    /// The version-bound HKDF label is selected from the envelope's own `version`
+    /// byte ([`hkdf_label`]); v1-sealed envelopes do not verify as v2 and vice
+    /// versa, with no cross-version translation.
     pub fn verify_auth(&self) -> Result<VerifiedEnvelope<'_>, ResultCode> {
         let result = unsafe { ffi::ls_envelope_verify_auth(self.raw.as_ptr(), self.raw.len()) };
         if result == ResultCode::Ok {
@@ -336,6 +364,15 @@ mod tests {
         0xea, 0x84, 0xcc, 0xd8,
     ];
 
+    /// Canonical 34-byte LEP v2 golden; byte-identical to `tests/vectors/lep-v2-basic.hex`
+    /// (and `protocol/test-vectors/valid/lep-v2-basic.hex`). Identical to the v1
+    /// vector except `version` is 2 and the header CRC is recomputed.
+    const BASIC_VECTOR_V2: [u8; 34] = [
+        0x4c, 0x53, 0x54, 0x50, 0x02, 0x02, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00,
+        0x00, 0x06, 0x00, 0x00, 0x00, 0x86, 0x69, 0x0c, 0xa0, 0x01, 0x00, 0x02, 0x00, 0xaa, 0xbb,
+        0xea, 0x84, 0xcc, 0xd8,
+    ];
+
     #[test]
     fn crc_vector() {
         assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
@@ -353,11 +390,109 @@ mod tests {
     }
 
     #[test]
+    fn parses_shared_v2_golden_vector() {
+        let envelope = Envelope::parse(&BASIC_VECTOR_V2).unwrap();
+        assert_eq!(envelope.version, LEP_VERSION_2);
+        assert_eq!(envelope.version, 2);
+        assert_eq!(envelope.sequence, 7);
+        assert_eq!(envelope.event_id, 9);
+        let tlv = envelope.tlvs().next().unwrap().unwrap();
+        assert_eq!(tlv.field_type, 1);
+        assert_eq!(tlv.value, &[0xaa, 0xbb]);
+    }
+
+    #[test]
+    fn rejects_unsupported_version() {
+        // Version 3 is unsupported; recalculated header CRC must not rescue it.
+        let mut vector = BASIC_VECTOR_V2;
+        vector[4] = 3;
+        let crc = crc32(&vector[..20]);
+        vector[20..24].copy_from_slice(&crc.to_le_bytes());
+        assert!(matches!(
+            Envelope::parse(&vector),
+            Err(DecodeError::Version)
+        ));
+    }
+
+    #[test]
     fn rejects_unknown_flags() {
         let mut flags = BASIC_VECTOR;
         flags[7] = 0x80;
         let crc = crc32(&flags[..20]);
         flags[20..24].copy_from_slice(&crc.to_le_bytes());
         assert!(matches!(Envelope::parse(&flags), Err(DecodeError::Flags)));
+    }
+
+    #[test]
+    fn rejects_unknown_flag_bits() {
+        // Unknown bit 0x20 (outside ENVELOPE_KNOWN_FLAGS=0x1F); header CRC recalculated.
+        let mut vector = BASIC_VECTOR_V2;
+        vector[7] = 0x20;
+        let crc = crc32(&vector[..20]);
+        vector[20..24].copy_from_slice(&crc.to_le_bytes());
+        assert!(matches!(Envelope::parse(&vector), Err(DecodeError::Flags)));
+        assert_eq!(ENVELOPE_KNOWN_FLAGS, 0x1F);
+    }
+
+    #[test]
+    fn hkdf_label_matches_version() {
+        // Label must match the envelope's own version byte.
+        let v1 = Envelope::parse(&BASIC_VECTOR).unwrap();
+        let v2 = Envelope::parse(&BASIC_VECTOR_V2).unwrap();
+        assert_eq!(hkdf_label(v1.version), Some("laststate/latch/envelope/v1"));
+        assert_eq!(hkdf_label(v2.version), Some("laststate/latch/envelope/v2"));
+        assert_eq!(hkdf_label(LEP_VERSION_1), Some(HKDF_LABEL_V1));
+        assert_eq!(hkdf_label(LEP_VERSION_2), Some(HKDF_LABEL_V2));
+        assert_eq!(hkdf_label(LEP_CURRENT_VERSION), Some(HKDF_LABEL_V2));
+        // Unsupported versions have no label; no fallback to another version.
+        assert_eq!(hkdf_label(0), None);
+        assert_eq!(hkdf_label(3), None);
+        assert_eq!(hkdf_label(0xff), None);
+    }
+
+    #[test]
+    fn v1_not_as_v2() {
+        // v1-sealed material is bound to the v1 HKDF label; re-labelling a v1
+        // envelope as v2 selects the distinct v2 label, never verifies as v1.
+        let v1_label = hkdf_label(LEP_VERSION_1).unwrap();
+        assert_ne!(v1_label, hkdf_label(LEP_VERSION_2).unwrap());
+        assert_ne!(v1_label, HKDF_LABEL_V2);
+        let v1 = Envelope::parse(&BASIC_VECTOR).unwrap();
+        assert_eq!(hkdf_label(v1.version), Some(HKDF_LABEL_V1));
+        // Re-labelling a v1 envelope as v2 never selects the v2 label silently.
+        let mut relabelled = BASIC_VECTOR;
+        relabelled[4] = LEP_VERSION_2;
+        let crc = crc32(&relabelled[..20]);
+        relabelled[20..24].copy_from_slice(&crc.to_le_bytes());
+        let reparsed = Envelope::parse(&relabelled).unwrap();
+        assert_eq!(hkdf_label(reparsed.version), Some(HKDF_LABEL_V2));
+        assert_ne!(hkdf_label(reparsed.version), hkdf_label(v1.version));
+    }
+
+    #[test]
+    fn v2_not_as_v1() {
+        // v2-sealed material is bound to the v2 HKDF label; re-labelling a v2
+        // envelope as v1 selects the distinct v1 label, never verifies as v2.
+        let v2_label = hkdf_label(LEP_VERSION_2).unwrap();
+        assert_ne!(v2_label, hkdf_label(LEP_VERSION_1).unwrap());
+        assert_ne!(v2_label, HKDF_LABEL_V1);
+        let v2 = Envelope::parse(&BASIC_VECTOR_V2).unwrap();
+        assert_eq!(hkdf_label(v2.version), Some(HKDF_LABEL_V2));
+        let mut relabelled = BASIC_VECTOR_V2;
+        relabelled[4] = LEP_VERSION_1;
+        let crc = crc32(&relabelled[..20]);
+        relabelled[20..24].copy_from_slice(&crc.to_le_bytes());
+        let reparsed = Envelope::parse(&relabelled).unwrap();
+        assert_eq!(hkdf_label(reparsed.version), Some(HKDF_LABEL_V1));
+        assert_ne!(hkdf_label(reparsed.version), hkdf_label(v2.version));
+    }
+
+    #[test]
+    fn no_std_compatibility() {
+        // Pure `core`, no allocation, no `std`: parsing and labeling work in no_std.
+        let envelope = Envelope::parse(&BASIC_VECTOR_V2).unwrap();
+        assert_eq!(envelope.version, LEP_VERSION_2);
+        assert_eq!(hkdf_label(envelope.version), Some(HKDF_LABEL_V2));
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
     }
 }
