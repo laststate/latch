@@ -77,3 +77,12 @@ jobs:
           name: latch-${{ matrix.os }}-${{ matrix.cc }}
           path: laststate-latch-*
           if-no-files-found: error
+  # Aggregate check required by the prod branch protection rule.
+  CI:
+    name: CI
+    needs: build-test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify build matrix
+        run: test "${{ needs.build-test.result }}" = "success"
