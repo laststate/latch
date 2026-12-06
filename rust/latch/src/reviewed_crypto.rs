@@ -52,7 +52,7 @@ unsafe extern "C" fn hkdf_sha256(
     } else {
         unsafe { core::slice::from_raw_parts(info, info_length) }
     };
-    let hkdf = Hkdf::<Sha256>::new(
+    let mut hkdf = Hkdf::<Sha256>::new(
         if salt_slice.is_empty() {
             None
         } else {
@@ -72,6 +72,14 @@ unsafe extern "C" fn hkdf_sha256(
     }
     for byte in okm.iter_mut() {
         unsafe { core::ptr::write_volatile(byte, 0u8) };
+    }
+    // hkdf 0.12 does not implement Drop/ZeroizeOnDrop for its PRK state.
+    unsafe {
+        core::ptr::write_bytes(
+            &mut hkdf as *mut _ as *mut u8,
+            0,
+            core::mem::size_of_val(&hkdf),
+        );
     }
     ResultCode::Ok
 }

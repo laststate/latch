@@ -1494,17 +1494,10 @@ ls_result_t ls_envelope_visit(const uint8_t *data, size_t length, ls_tlv_visitor
     if (result != LS_OK) {
         return result;
     }
-#if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
-    /* Production/commercial never accepts unencrypted input through the legacy path. */
-    (void)visitor;
-    (void)context;
-    return LS_EAUTH;
-#else
     if (info.flags & LS_ENVELOPE_ENCRYPTED) {
         return LS_EAUTH;
     }
     return visit_payload(data + LS_LEP_HEADER_SIZE, info.payload_length, visitor, context);
-#endif
 }
 
 ls_result_t ls_envelope_visit_secure(const uint8_t *data, size_t length, uint8_t *workspace,

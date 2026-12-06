@@ -6,6 +6,7 @@ Cheap closed now: pinned-provider CI (`security-providers.yml`, libsodium + mbed
 - No "audited provider" claim beyond **pinned libsodium + tested adapter + upstream audit reference**. `EXTERNAL_AUDITED` is policy; external audit of Latch integration not produced.
 - `builtin-unqualified` is dev/constrained; commercial rejects. RustCrypto is `EXTERNAL_REVIEWED`, not audited; commercial rejects.
 - `CRC32` is not authentication. LEP v1 unchanged.
+- AEAD `event_id` is a keyed HKDF output over `(key, key_id, sequence, plaintext digest)`; it hides payload content, but equal key + sequence + payload yields equal `event_id`. That reveals payload equality under a repeated sequence, not content. Durable sequence/nonce persistence (deferred item 3) reduces this exposure.
 - `host-commercial` filtered `latch-crypto-commercial-tests`; full non-commercial suite runs under `host-debug`; `LS_COMMERCIAL_PROFILE` full matrix not complete.
 - `cargo test --all-features` locally requires `LATCH_C_LIB_DIR`; `link-c-libsodium` additionally requires `SODIUM_LIB_DIR` + `latch-crypto-libsodium` + libsodium to actually link the audited provider; CI `security-providers.yml` provides pinned libsodium.
 - libsodium source hash pinned; local host did not compile libsodium; CI is the gate.
