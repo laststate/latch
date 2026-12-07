@@ -10,8 +10,8 @@
 
 #ifndef LASTSTATE_VERSION_H
 #define LASTSTATE_VERSION_H
-#define LS_VERSION_MAJOR 1
+#define LS_VERSION_MAJOR 2
 #define LS_VERSION_MINOR 0
 #define LS_VERSION_PATCH 0
-#define LS_VERSION_STRING "1.0.0-rc.2"
+#define LS_VERSION_STRING "2.0.0-rc.1"
 #endif

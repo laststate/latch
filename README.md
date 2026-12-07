@@ -12,7 +12,7 @@
 [![GitHub stars for laststate/latch](https://img.shields.io/github/stars/laststate/latch)](https://github.com/laststate/latch/stargazers)
 [![Contributors to laststate/latch](https://img.shields.io/github/contributors/laststate/latch)](https://github.com/laststate/latch/graphs/contributors)
 
-Latch records the last useful state of an embedded device across reset, then delivers it as a verifiable [Latch Envelope Protocol (LEP) v1](docs/lep-v1.md) envelope when the link is back. The runtime is heap-free C11 with bounded buffers; you provide storage, transport, and reset policy.
+Latch records the last useful state of an embedded device across reset, then delivers it as a verifiable [Latch Envelope Protocol (LEP) v2](docs/lep-v2.md) envelope when the link is back. The runtime is heap-free C11 with bounded buffers; you provide storage, transport, and reset policy.
 
 Initialize Latch, register storage and a transport, and let `ls_boot()` finish. The common case then takes three calls:
 
@@ -46,8 +46,8 @@ cd build/host-debug
 On Windows, use `latch-host-example.exe` and `latch-dump.exe`. `latch-dump` validates the header and walks every length-checked type-length-value (TLV) record:
 
 ```text
-Captured 291-byte LEP envelope in latch-demo.lst
-LEP v1 type=2 (error) arch=0 (unknown) flags=0x00 sequence=1 event=b63f7832 payload=263
+Captured 303-byte LEP envelope in latch-demo.lst
+LEP v2 type=2 (error) arch=0 (unknown) flags=0x00 sequence=1 event=7a3cd7b9 payload=275
   tlv type=1 (identity) length=71 value_hex=...
 ```
 
@@ -100,7 +100,7 @@ include(FetchContent)
 FetchContent_Declare(
   latch
   GIT_REPOSITORY https://github.com/laststate/latch.git
-  GIT_TAG v1.0.0-rc.2
+  GIT_TAG v2.0.0-rc.1
 )
 FetchContent_MakeAvailable(latch)
 target_link_libraries(firmware PRIVATE laststate::latch)
@@ -130,7 +130,7 @@ Feature switches and buffer sizes live in [config.h](include/laststate/config.h)
 
 ## Status and assurance
 
-The 1.0 portable runtime and wire format are extensively host-tested. One physical configuration, ESP32 with ESP-IDF 5.5.0, was verified on 2026-07-29 for flash, panic, reboot, UART, and durable ACK against the production LastState Relay collector. Relay is private, was not publicly released on that date, and is not a dependency; the [ESP32 hardware-in-the-loop (HIL) fixture](hil/esp32_relay/README.md) documents the public framing contract and decoded evidence. The latest tagged pre-release is `v1.0.0-rc.2`.
+The 2.x portable runtime and wire format are extensively host-tested. One physical configuration, ESP32 with ESP-IDF 5.5.0, was verified on 2026-07-29 for flash, panic, reboot, UART, and durable ACK against the production LastState Relay collector. Relay is private, was not publicly released on that date, and is not a dependency; the [ESP32 hardware-in-the-loop (HIL) fixture](hil/esp32_relay/README.md) documents the public framing contract and decoded evidence. The latest tagged pre-release is `v2.0.0-rc.1`.
 
 > [!IMPORTANT]
 > Hardware fault entry, linker placement, flash geometry, reset registers, vendor networking, TrustZone boundaries, and secure elements must be qualified on each board and toolchain. Host tests are not hardware certification. Latch claims no independent cryptographic audit or MISRA compliance. Read [assurance](docs/assurance.md), [production readiness](docs/production-readiness.md), and the [security policy](SECURITY.md) before enabling encryption or dumps in production.
@@ -144,7 +144,7 @@ For production and autonomous underwater vehicle (AUV) deployments, enable `LS_C
 
 Start with [production readiness](docs/production-readiness.md), [commercial AUV integration readiness](docs/auv-commercial-readiness.md), and the [AUV observability runtime guide](docs/auv-observability-runtime.md) for safety- or mission-critical work.
 
-- **Core**: [architecture](docs/architecture.md), [concurrency contract](docs/concurrency.md), [LEP v1 wire format](docs/lep-v1.md), [security and storage](docs/security-and-storage.md), [threat model and key rotation](docs/threat-model.md)
+- **Core**: [architecture](docs/architecture.md), [concurrency contract](docs/concurrency.md), [LEP v2 wire format](docs/lep-v2.md), [security and storage](docs/security-and-storage.md), [threat model and key rotation](docs/threat-model.md)
 - **Integrate**: [integration overview](docs/integration-overview.md), [ports](docs/ports.md), [platform support](docs/platform-support.md), [native integrations](docs/native-integrations.md), [registries](docs/registries.md)
 - **Qualify**: [HIL qualification](docs/hil.md), [hardware compatibility](docs/hardware-compatibility.md), [footprint](docs/footprint.md), [Linux signal capture](docs/linux-signal-capture.md), [implementation status](docs/implementation-status.md)
 - **Operate**: [production readiness](docs/production-readiness.md), [LTS policy](docs/lts-policy.md), [release procedure](docs/releasing.md), [automation](docs/automation.md), [security audit invitation](docs/security-audit.md)

@@ -16,7 +16,7 @@
 
 - Cortex-M fault snapshots use dedicated emergency stacks, validate MSP/PSP bounds, decode FPU frames, detect recursion and recover retained snapshots into the spool on the next boot.
 - The spool uses committed records, CRC validation, retry accounting and durable-ACK transport semantics. Flash mirror and wear-level adapters use transactional commits and honor write geometry.
-- LEP v1 has canonical encoding, version checks, golden C/Rust vectors, truncation flags, bounded parsing and replay-window support.
+- LEP v2 has canonical encoding, version checks, golden C/Rust vectors, truncation flags, bounded parsing and replay-window support; v1 stays readable.
 - XChaCha20-Poly1305, HKDF key derivation, key IDs, replay protection, redaction, SBOM/provenance automation, sanitizers, fuzzing, property tests and host compatibility builds are present.
 - Transport selection, retries, fragmentation, reassembly and backpressure return explicit result codes. Thread, ISR and fault-context contracts are documented in [concurrency.md](concurrency.md).
 - A physical ESP32-D0WD-V3/ESP-IDF 5.5.0 run verified mirrored flash, intentional panic/reset classification, reboot recovery, UART stream framing and durable acknowledgement against the production LastState Relay. The private Relay collector is not a build dependency; retained evidence and the public collector contract are in the [ESP32 HIL fixture](../hil/esp32_relay/README.md).

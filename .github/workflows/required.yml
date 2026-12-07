@@ -71,3 +71,13 @@ jobs:
           cargo package --manifest-path rust/latch/Cargo.toml --allow-dirty
           cargo check --manifest-path rust/latch/Cargo.toml --target thumbv7em-none-eabihf
           cargo check --manifest-path rust/latch/Cargo.toml --target riscv32imac-unknown-none-elf
+
+      - name: Contract drift guard against protocol registry
+        run: |
+          if [ ! -d ../protocol/registry ]; then
+            git clone --depth 1 --branch release/lep-v2-product-wire https://github.com/laststate/protocol.git ../protocol
+          fi
+          python tools/check_contract_drift.py
+      - name: Protocol vector certification
+        run: |
+          if [ -d ../protocol/tools ]; then python ../protocol/tools/verify_vendored.py; fi

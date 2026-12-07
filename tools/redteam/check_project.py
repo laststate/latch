@@ -77,6 +77,9 @@ def _is_kat_location(norm: str, lines: list[str], line_no: int) -> bool:
         return True
     if norm == "tests/vectors/crypto-kat.json":
         return True
+    # Protocol conformance known-answer vectors, never real credentials.
+    if norm.startswith("tests/protocol-vectors/") and norm.endswith(".hex"):
+        return True
     for index in (line_no - 2, line_no - 1, line_no):  # 1-based line_no
         if 0 <= index < len(lines) and _KAT_LABEL.search(lines[index]):
             return True

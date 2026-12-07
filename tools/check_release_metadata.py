@@ -138,14 +138,37 @@ def version_core(version: str) -> str:
     return version.split("+", 1)[0].split("-", 1)[0]
 
 
+def numeric_version_from_header(text: str) -> str | None:
+    """Numeric LS_VERSION_MAJOR.MINOR.PATCH from version.h, or None if any macro is absent."""
+    parts = []
+    for macro in ("LS_VERSION_MAJOR", "LS_VERSION_MINOR", "LS_VERSION_PATCH"):
+        match = re.search(rf"^\s*#define\s+{macro}\s+(\d+)\s*$", text, re.MULTILINE)
+        if not match:
+            return None
+        parts.append(match.group(1))
+    return ".".join(parts)
+
+
 def validate(root: pathlib.Path, expected: str | None, require_tag: bool) -> list[str]:
     versions = collect_versions(root)
     full = expected or versions["C API"]
+    core = version_core(full)
     errors = []
     for name, value in versions.items():
-        target = version_core(full) if name == "CMake" else full
+        # CMake cannot carry a prerelease suffix, so its version is the numeric
+        # core. Every other source must name the exact release string. Comparing
+        # CMake against core(full) is intentional and verified by tests: a CMake
+        # core that diverges from the release core is still reported.
+        target = core if name == "CMake" else full
         if value != target:
             errors.append(f"{name} version is {value}, expected {target}")
+    if versions["CMake"] != core:
+        errors.append(f"CMake version {versions['CMake']} does not match release core {core}")
+    # Numeric C macros must match the numeric core; a version-parity claim is not enough.
+    version_header = read_required(root / "include" / "laststate" / "version.h")
+    numeric = numeric_version_from_header(version_header)
+    if numeric is not None and numeric != core:
+        errors.append(f"LS_VERSION_MAJOR/MINOR/PATCH is {numeric}, does not match release core {core}")
     if not changelog_has_release(root, full):
         errors.append(f"CHANGELOG.md has no dated [{full}] release section")
     if require_tag:

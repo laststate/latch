@@ -1,6 +1,10 @@
-# LEP v1 wire format
+# LEP wire format
 
-This document defines the Latch Envelope Protocol version 1. Senders emit the canonical representation described here. Receivers must reject malformed lengths, unknown flag bits and invalid CRCs before processing payload data.
+This document defines the Latch Envelope Protocol. **Version 2 is the product
+wire**: encoders emit version `2`; decoders accept versions `1` and `2` so that
+fielded firmware still on v1 keeps working. Senders emit the canonical
+representation described here. Receivers must reject malformed lengths, unknown
+flag bits, unsupported versions and invalid CRCs before processing payload data.
 
 ## Byte order and framing
 
@@ -11,7 +15,7 @@ The fixed 24-byte header is:
 | Offset | Size | Field |
 | --- | --- | --- |
 | 0 | 4 | Magic `0x5054534c` (`LSTP` bytes) |
-| 4 | 1 | Version (`1`) |
+| 4 | 1 | Version (`1` or `2`; encoders emit `2`) |
 | 5 | 1 | Event type |
 | 6 | 1 | Architecture |
 | 7 | 1 | Flags |
@@ -64,6 +68,15 @@ architecture/flags or a length inconsistent with the `COMPLETE` bit.
 
 ## Versioning and replay
 
-Version 1 is the only currently supported version. A receiver must reject unsupported versions rather than guessing an alternate layout. Sequence numbers are unsigned 32-bit counters. A receiver that needs replay protection keeps the highest accepted sequence and a 64-message sliding window; duplicate or stale values outside that window are rejected.
+Versions 1 and 2 are supported. Encoders emit version 2; a receiver must
+accept version 1 for backward compatibility and reject any other version
+rather than guessing an alternate layout. Envelope HKDF info labels are
+version-bound (`laststate/latch/envelope/v1` vs `.../v2`), so derived keys are
+never shared across versions and a gateway must not translate between them.
+Sequence numbers are unsigned 32-bit counters. A receiver that needs replay
+protection keeps the highest accepted sequence and a 64-message sliding window;
+duplicate or stale values outside that window are rejected.
 
-The C and Rust decoders share the golden vectors in `tests/test_envelope_errors.c` and `rust/latch/src/lib.rs`. Any wire-format change requires new vectors and a protocol version change.
+The C and Rust decoders share the golden vectors in `tests/test_envelope_errors.c`,
+`rust/latch/src/lep.rs` and `tests/vectors/`. Any wire-format change requires
+new vectors and a protocol version change.

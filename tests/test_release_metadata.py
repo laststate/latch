@@ -77,6 +77,19 @@ def main() -> int:
         assert validate(root, None, False) == []
         errors = validate(root, "1.0.0", False)
         assert any("C API version is 1.0.0-rc.2, expected 1.0.0" in e for e in errors)
+
+        # A CMake numeric core that diverges from the release core must never be
+        # masked: this is the regression the checker previously allowed.
+        write_tree(root, "2.0.0-rc.1")
+        (root / "CMakeLists.txt").write_text(
+            "project(latch VERSION 2.0.1 LANGUAGES C)\n", encoding="utf-8"
+        )
+        errors = validate(root, "2.0.0-rc.1", False)
+        assert any("CMake version 2.0.1" in e for e in errors), errors
+        (root / "CMakeLists.txt").write_text(
+            "project(latch VERSION 2.0.0 LANGUAGES C)\n", encoding="utf-8"
+        )
+        assert validate(root, "2.0.0-rc.1", False) == []
     return 0
 
 

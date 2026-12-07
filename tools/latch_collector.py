@@ -41,7 +41,9 @@ LSAK_STORED = 1
 LSAK_DUPLICATE = 2
 LEP_MAGIC = b"LSTP"
 LEP_HEADER_SIZE = 24
-LEP_KNOWN_FLAGS = 0x0F
+LEP_MIN_VERSION = 1
+LEP_CURRENT_VERSION = 2
+LEP_KNOWN_FLAGS = 0x1F  # AUTH|ENC|AEAD|TRUNCATED|COMPRESSED; must match protocol registry
 LEP_AUTHENTICATED = 0x01
 LEP_ENCRYPTED = 0x02
 LEP_AEAD = 0x04
@@ -93,7 +95,7 @@ def validate_envelope(data: bytes) -> EnvelopeInfo:
     if len(data) < LEP_HEADER_SIZE + 4 or data[:4] != LEP_MAGIC:
         raise ProtocolError("invalid LEP magic or truncated header")
     version, event_type, architecture, flags = data[4:8]
-    if version != 1:
+    if version < LEP_MIN_VERSION or version > LEP_CURRENT_VERSION:
         raise ProtocolError(f"unsupported LEP version {version}")
     if flags & ~LEP_KNOWN_FLAGS:
         raise ProtocolError("unknown LEP flags")
