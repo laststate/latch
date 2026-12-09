@@ -23,7 +23,7 @@ jobs:
       # syft-based generator (Anchore sbom-action wraps syft), pinned to a
       # full-length commit SHA.
       - name: Generate SPDX SBOM with syft
-        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: .
           format: spdx-json
