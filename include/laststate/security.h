@@ -20,6 +20,14 @@
 #define LS_CHACHA20_NONCE_SIZE 12u
 #define LS_XCHACHA20_NONCE_SIZE 24u
 #define LS_HKDF_MAX_INFO_SIZE 128u
+#define LS_X25519_PUBLIC_KEY_SIZE 32u
+#define LS_X25519_SECRET_SIZE 32u
+#define LS_MLKEM768_CIPHERTEXT_SIZE 1088u
+#define LS_MLKEM768_PUBLIC_KEY_SIZE 1184u
+#define LS_MLKEM768_SHARED_KEY_SIZE 32u
+#define LS_ED25519_SIGNATURE_SIZE 64u
+#define LS_MLDSA65_SIGNATURE_SIZE 3309u
+#define LS_V3_SIGNATURE_CONTEXT "laststate/lep/v3"
 typedef ls_result_t (*ls_crypto_random_fn)(void *context, uint8_t *output, size_t length);
 typedef ls_result_t (*ls_crypto_hkdf_sha256_fn)(void *context, const uint8_t *salt,
                                                 size_t salt_length, const uint8_t *ikm,
@@ -64,6 +72,50 @@ typedef struct {
     ls_crypto_xchacha20_poly1305_encrypt_fn xchacha20_poly1305_encrypt;
     ls_crypto_xchacha20_poly1305_decrypt_fn xchacha20_poly1305_decrypt;
 } ls_crypto_provider_t;
+/* Additive post-quantum provider for the LEP v3 hybrid suite. Latch does not
+ * implement these primitives: the callbacks must come from a maintained
+ * provider (PSA, mbedTLS, libsodium plus a PQ backend, or a secure element).
+ * A callback error is propagated; there is no silent software fallback. */
+typedef ls_result_t (*ls_crypto_x25519_public_fn)(void *context,
+                                                  const uint8_t secret[LS_X25519_SECRET_SIZE],
+                                                  uint8_t public_key[LS_X25519_PUBLIC_KEY_SIZE]);
+typedef ls_result_t (*ls_crypto_x25519_agree_fn)(void *context,
+                                                 const uint8_t secret[LS_X25519_SECRET_SIZE],
+                                                 const uint8_t peer_public[LS_X25519_PUBLIC_KEY_SIZE],
+                                                 uint8_t shared[LS_SECURITY_KEY_SIZE]);
+typedef ls_result_t (*ls_crypto_mlkem768_encapsulate_fn)(
+    void *context, const uint8_t public_key[LS_MLKEM768_PUBLIC_KEY_SIZE],
+    uint8_t ciphertext[LS_MLKEM768_CIPHERTEXT_SIZE], uint8_t shared[LS_MLKEM768_SHARED_KEY_SIZE]);
+typedef ls_result_t (*ls_crypto_mlkem768_decapsulate_fn)(
+    void *context, const uint8_t ciphertext[LS_MLKEM768_CIPHERTEXT_SIZE],
+    uint8_t shared[LS_MLKEM768_SHARED_KEY_SIZE]);
+typedef ls_result_t (*ls_crypto_ed25519_sign_fn)(void *context, const uint8_t *message,
+                                                 size_t length,
+                                                 uint8_t signature[LS_ED25519_SIGNATURE_SIZE]);
+typedef ls_result_t (*ls_crypto_ed25519_verify_fn)(void *context, const uint8_t *message,
+                                                   size_t length,
+                                                   const uint8_t signature[LS_ED25519_SIGNATURE_SIZE]);
+typedef ls_result_t (*ls_crypto_mldsa65_sign_fn)(void *context, const uint8_t *message,
+                                                 size_t length, const char *label,
+                                                 uint8_t signature[LS_MLDSA65_SIGNATURE_SIZE]);
+typedef ls_result_t (*ls_crypto_mldsa65_verify_fn)(void *context, const uint8_t *message,
+                                                   size_t length, const char *label,
+                                                   const uint8_t signature[LS_MLDSA65_SIGNATURE_SIZE]);
+typedef struct {
+    const char *name;
+    const char *version;
+    const char *audit_reference;
+    ls_crypto_assurance_t assurance;
+    void *context;
+    ls_crypto_x25519_public_fn x25519_public;
+    ls_crypto_x25519_agree_fn x25519_agree;
+    ls_crypto_mlkem768_encapsulate_fn mlkem768_encapsulate;
+    ls_crypto_mlkem768_decapsulate_fn mlkem768_decapsulate;
+    ls_crypto_ed25519_sign_fn ed25519_sign;
+    ls_crypto_ed25519_verify_fn ed25519_verify;
+    ls_crypto_mldsa65_sign_fn mldsa65_sign;
+    ls_crypto_mldsa65_verify_fn mldsa65_verify;
+} ls_crypto_pq_provider_t;
 typedef enum {
     LS_SECURITY_HMAC_SHA256 = 1,
     LS_SECURITY_XCHACHA20_POLY1305 = 2
@@ -93,6 +145,13 @@ const char *ls_security_crypto_provider_name(void);
 ls_crypto_assurance_t ls_security_crypto_provider_assurance(void);
 const char *ls_security_crypto_provider_audit_reference(void);
 bool ls_security_crypto_provider_ready(void);
+/* Installs the optional LEP v3 hybrid provider. Every callback is mandatory;
+ * the provider is rejected if any is missing or below the policy assurance. */
+ls_result_t ls_security_set_pq_provider(const ls_crypto_pq_provider_t *provider);
+void ls_security_clear_pq_provider(void);
+bool ls_security_pq_provider_ready(void);
+const char *ls_security_pq_provider_name(void);
+ls_crypto_assurance_t ls_security_pq_provider_assurance(void);
 ls_result_t ls_security_random(uint8_t *output, size_t length);
 void ls_secure_zero(void *data, size_t length);
 bool ls_constant_time_equal(const uint8_t *left, const uint8_t *right, size_t length);
