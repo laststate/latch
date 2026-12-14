@@ -43,13 +43,12 @@ static const ls_identity_t long_identity = {
 
 /* Test-only filler: no credential-shaped or hex payloads. */
 static const char *long_text(void) {
-    static const char text[350] =
-        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
-        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
-        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
-        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
-        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
-        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop";
+    static const char text[] = "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+                               "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+                               "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+                               "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+                               "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+                               "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop";
     return text;
 }
 
