@@ -41,13 +41,15 @@ static const ls_identity_t long_identity = {
     .region = "region-0123456789-0123456789-0123456789",
     .device_group = "group-0123456789-0123456789-0123456789"};
 
+/* Test-only filler: no credential-shaped or hex payloads. */
 static const char *long_text(void) {
     static const char text[350] =
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop"
+        "abcdefghijklmnopabcdefghijklmnopabcdefghijklmnopabcdefghijklmnop";
     return text;
 }
 
