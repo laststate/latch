@@ -175,9 +175,8 @@ bool ls_security_crypto_provider_ready(void) {
 ls_result_t ls_security_set_pq_provider(const ls_crypto_pq_provider_t *provider) {
     if (!provider || !provider->name || !provider->name[0] || !provider->version ||
         !provider->version[0] || !provider->audit_reference || !provider->audit_reference[0] ||
-        !provider->x25519_public || !provider->x25519_agree ||
-        !provider->mlkem768_encapsulate || !provider->mlkem768_decapsulate ||
-        !provider->ed25519_sign || !provider->ed25519_verify ||
+        !provider->x25519_public || !provider->x25519_agree || !provider->mlkem768_encapsulate ||
+        !provider->mlkem768_decapsulate || !provider->ed25519_sign || !provider->ed25519_verify ||
         !provider->mldsa65_sign || !provider->mldsa65_verify)
         return LS_EINVAL;
     if (!assurance_meets_policy(provider->assurance))
@@ -198,8 +197,7 @@ void ls_security_clear_pq_provider(void) {
 
 bool ls_security_pq_provider_ready(void) {
 #if LS_REQUIRE_EXTERNAL_CRYPTO_PROVIDER
-    return ls_runtime.has_pq_provider &&
-           assurance_meets_policy(ls_runtime.pq_provider.assurance);
+    return ls_runtime.has_pq_provider && assurance_meets_policy(ls_runtime.pq_provider.assurance);
 #else
     return ls_runtime.has_pq_provider;
 #endif

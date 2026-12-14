@@ -116,14 +116,12 @@ pub const ED25519_SIGNATURE_SIZE: usize = 64;
 pub const MLDSA65_SIGNATURE_SIZE: usize = 3309;
 
 type X25519PublicFn = unsafe extern "C" fn(*mut c_void, *const u8, *mut u8) -> ResultCode;
-type X25519AgreeFn =
-    unsafe extern "C" fn(*mut c_void, *const u8, *const u8, *mut u8) -> ResultCode;
+type X25519AgreeFn = unsafe extern "C" fn(*mut c_void, *const u8, *const u8, *mut u8) -> ResultCode;
 type KemEncapsulateFn =
     unsafe extern "C" fn(*mut c_void, *const u8, *mut u8, *mut u8) -> ResultCode;
 type KemDecapsulateFn = unsafe extern "C" fn(*mut c_void, *const u8, *mut u8) -> ResultCode;
 type Ed25519SignFn = unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut u8) -> ResultCode;
-type Ed25519VerifyFn =
-    unsafe extern "C" fn(*mut c_void, *const u8, usize, *const u8) -> ResultCode;
+type Ed25519VerifyFn = unsafe extern "C" fn(*mut c_void, *const u8, usize, *const u8) -> ResultCode;
 type MldsaSignFn =
     unsafe extern "C" fn(*mut c_void, *const u8, usize, *const c_char, *mut u8) -> ResultCode;
 type MldsaVerifyFn =

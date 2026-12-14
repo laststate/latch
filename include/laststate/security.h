@@ -79,10 +79,9 @@ typedef struct {
 typedef ls_result_t (*ls_crypto_x25519_public_fn)(void *context,
                                                   const uint8_t secret[LS_X25519_SECRET_SIZE],
                                                   uint8_t public_key[LS_X25519_PUBLIC_KEY_SIZE]);
-typedef ls_result_t (*ls_crypto_x25519_agree_fn)(void *context,
-                                                 const uint8_t secret[LS_X25519_SECRET_SIZE],
-                                                 const uint8_t peer_public[LS_X25519_PUBLIC_KEY_SIZE],
-                                                 uint8_t shared[LS_SECURITY_KEY_SIZE]);
+typedef ls_result_t (*ls_crypto_x25519_agree_fn)(
+    void *context, const uint8_t secret[LS_X25519_SECRET_SIZE],
+    const uint8_t peer_public[LS_X25519_PUBLIC_KEY_SIZE], uint8_t shared[LS_SECURITY_KEY_SIZE]);
 typedef ls_result_t (*ls_crypto_mlkem768_encapsulate_fn)(
     void *context, const uint8_t public_key[LS_MLKEM768_PUBLIC_KEY_SIZE],
     uint8_t ciphertext[LS_MLKEM768_CIPHERTEXT_SIZE], uint8_t shared[LS_MLKEM768_SHARED_KEY_SIZE]);
@@ -92,15 +91,15 @@ typedef ls_result_t (*ls_crypto_mlkem768_decapsulate_fn)(
 typedef ls_result_t (*ls_crypto_ed25519_sign_fn)(void *context, const uint8_t *message,
                                                  size_t length,
                                                  uint8_t signature[LS_ED25519_SIGNATURE_SIZE]);
-typedef ls_result_t (*ls_crypto_ed25519_verify_fn)(void *context, const uint8_t *message,
-                                                   size_t length,
-                                                   const uint8_t signature[LS_ED25519_SIGNATURE_SIZE]);
+typedef ls_result_t (*ls_crypto_ed25519_verify_fn)(
+    void *context, const uint8_t *message, size_t length,
+    const uint8_t signature[LS_ED25519_SIGNATURE_SIZE]);
 typedef ls_result_t (*ls_crypto_mldsa65_sign_fn)(void *context, const uint8_t *message,
                                                  size_t length, const char *label,
                                                  uint8_t signature[LS_MLDSA65_SIGNATURE_SIZE]);
-typedef ls_result_t (*ls_crypto_mldsa65_verify_fn)(void *context, const uint8_t *message,
-                                                   size_t length, const char *label,
-                                                   const uint8_t signature[LS_MLDSA65_SIGNATURE_SIZE]);
+typedef ls_result_t (*ls_crypto_mldsa65_verify_fn)(
+    void *context, const uint8_t *message, size_t length, const char *label,
+    const uint8_t signature[LS_MLDSA65_SIGNATURE_SIZE]);
 typedef struct {
     const char *name;
     const char *version;
