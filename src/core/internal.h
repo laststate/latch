@@ -167,6 +167,8 @@ typedef struct {
     bool has_entropy_provider;
     ls_crypto_provider_t crypto_provider;
     bool has_crypto_provider;
+    ls_crypto_pq_provider_t pq_provider;
+    bool has_pq_provider;
     uint8_t envelope_nonce_history[LS_NONCE_HISTORY_DEPTH][LS_XCHACHA20_NONCE_SIZE];
     size_t envelope_nonce_count;
     size_t envelope_nonce_next;

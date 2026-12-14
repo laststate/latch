@@ -107,6 +107,45 @@ pub struct EntropyProvider {
     pub random: Option<unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> ResultCode>,
 }
 
+pub const X25519_PUBLIC_KEY_SIZE: usize = 32;
+pub const X25519_SECRET_SIZE: usize = 32;
+pub const MLKEM768_CIPHERTEXT_SIZE: usize = 1088;
+pub const MLKEM768_PUBLIC_KEY_SIZE: usize = 1184;
+pub const MLKEM768_SHARED_KEY_SIZE: usize = 32;
+pub const ED25519_SIGNATURE_SIZE: usize = 64;
+pub const MLDSA65_SIGNATURE_SIZE: usize = 3309;
+
+type X25519PublicFn = unsafe extern "C" fn(*mut c_void, *const u8, *mut u8) -> ResultCode;
+type X25519AgreeFn = unsafe extern "C" fn(*mut c_void, *const u8, *const u8, *mut u8) -> ResultCode;
+type KemEncapsulateFn =
+    unsafe extern "C" fn(*mut c_void, *const u8, *mut u8, *mut u8) -> ResultCode;
+type KemDecapsulateFn = unsafe extern "C" fn(*mut c_void, *const u8, *mut u8) -> ResultCode;
+type Ed25519SignFn = unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut u8) -> ResultCode;
+type Ed25519VerifyFn = unsafe extern "C" fn(*mut c_void, *const u8, usize, *const u8) -> ResultCode;
+type MldsaSignFn =
+    unsafe extern "C" fn(*mut c_void, *const u8, usize, *const c_char, *mut u8) -> ResultCode;
+type MldsaVerifyFn =
+    unsafe extern "C" fn(*mut c_void, *const u8, usize, *const c_char, *const u8) -> ResultCode;
+
+/// LEP v3 hybrid provider. Latch supplies no primitives; all callbacks come
+/// from a maintained external implementation and are mandatory.
+#[repr(C)]
+pub struct PqCryptoProvider {
+    pub name: *const c_char,
+    pub version: *const c_char,
+    pub audit_reference: *const c_char,
+    pub assurance: CryptoAssurance,
+    pub context: *mut c_void,
+    pub x25519_public: Option<X25519PublicFn>,
+    pub x25519_agree: Option<X25519AgreeFn>,
+    pub mlkem768_encapsulate: Option<KemEncapsulateFn>,
+    pub mlkem768_decapsulate: Option<KemDecapsulateFn>,
+    pub ed25519_sign: Option<Ed25519SignFn>,
+    pub ed25519_verify: Option<Ed25519VerifyFn>,
+    pub mldsa65_sign: Option<MldsaSignFn>,
+    pub mldsa65_verify: Option<MldsaVerifyFn>,
+}
+
 pub struct Security;
 
 impl Security {
@@ -171,6 +210,20 @@ impl Security {
 
     pub fn provider_ready() -> bool {
         unsafe { ffi::ls_security_crypto_provider_ready() }
+    }
+
+    pub fn set_pq_provider(provider: &PqCryptoProvider) -> ResultCode {
+        unsafe {
+            ffi::ls_security_set_pq_provider(provider as *const PqCryptoProvider as *const c_void)
+        }
+    }
+
+    pub fn clear_pq_provider() {
+        unsafe { ffi::ls_security_clear_pq_provider() }
+    }
+
+    pub fn pq_ready() -> bool {
+        unsafe { ffi::ls_security_pq_provider_ready() }
     }
 
     pub fn entropy_ready() -> bool {

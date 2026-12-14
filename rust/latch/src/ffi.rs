@@ -486,6 +486,9 @@ unsafe extern "C" {
     pub fn ls_security_set_crypto_provider(provider: *const c_void) -> ResultCode;
     pub fn ls_security_clear_crypto_provider();
     pub fn ls_security_crypto_provider_ready() -> bool;
+    pub fn ls_security_set_pq_provider(provider: *const c_void) -> ResultCode;
+    pub fn ls_security_clear_pq_provider();
+    pub fn ls_security_pq_provider_ready() -> bool;
     pub fn ls_security_random(output: *mut u8, length: usize) -> ResultCode;
     pub fn ls_secure_zero(data: *mut c_void, length: usize);
     pub fn ls_secure_storage_sealed_size(logical_capacity: usize) -> usize;
