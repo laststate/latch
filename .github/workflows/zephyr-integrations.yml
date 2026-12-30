@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-      - uses: zephyrproject-rtos/action-zephyr-setup@cc223fe61661d8573c1cd3f95f72f90cce729ae9 # v1
+      - uses: zephyrproject-rtos/action-zephyr-setup@0730177bc65c3964b56af3574230381f6a783a40 # v1
         with:
           app-path: zephyr
           base-path: tests
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
-      - uses: zephyrproject-rtos/action-zephyr-setup@cc223fe61661d8573c1cd3f95f72f90cce729ae9 # v1
+      - uses: zephyrproject-rtos/action-zephyr-setup@0730177bc65c3964b56af3574230381f6a783a40 # v1
         with:
           app-path: zephyr-first-capture
           base-path: examples
